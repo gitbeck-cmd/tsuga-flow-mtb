@@ -46,7 +46,7 @@
           <div class="menu-section">
             <div class="section-heading">
               <h2>Choose Your Rider</h2>
-              <span class="section-sub">Complete runs to unlock faster &amp; steezier riders</span>
+              <span class="section-sub">Complete runs to unlock new riders</span>
             </div>
             <div id="rider-cards" class="card-grid rider-grid"></div>
           </div>
@@ -98,7 +98,9 @@
                   <button type="button" class="kb-key kb-active role-trick" data-code="KeyE" data-title="E — Hold Air Trick" data-desc="Hold mid-air to pull a random freestyle trick and climb Weak Sauce → Solid → Huge. Release before landing to recover! Tap multiple times in one jump or combine with flips for a Combo Trick.">
                     <span class="kb-cap">E</span><span class="kb-sub">Trick</span>
                   </button>
-                  <div class="kb-key kb-ghost" aria-hidden="true"><span class="kb-cap">R</span></div>
+                  <button type="button" class="kb-key kb-active role-sys" data-code="KeyR" data-title="R — Restart (After Crash or Finish)" data-desc="Restart the current trail after crashing or crossing the finish line. Disabled during active riding to prevent accidental resets.">
+                    <span class="kb-cap">R</span><span class="kb-sub">Restart</span>
+                  </button>
                   <div class="kb-key kb-ghost" aria-hidden="true"><span class="kb-cap">T</span></div>
                   <div class="kb-key kb-ghost" aria-hidden="true"><span class="kb-cap">Y</span></div>
                   <div class="kb-key kb-ghost" aria-hidden="true"><span class="kb-cap">U</span></div>
@@ -197,8 +199,8 @@
           <span id="section-label">1. Start Gate &amp; Roll-In</span>
         </div>
         <div id="hud-rider-tag" class="rider-pill" title="Active Rider & Steeze Multiplier">
-          <span id="hud-rider-name">Neighborhood Dad</span>
-          <span id="hud-steeze-mult" class="steeze-badge">1.0×</span>
+          <span id="hud-rider-name">Neighborhood Dad Tom</span>
+          <span id="hud-steeze-mult" class="steeze-badge">1.25×</span>
         </div>
       </div>
 
@@ -274,7 +276,7 @@
         <h2 id="crash-title">YARD SALE!</h2>
         <p id="crash-subtitle">Pending combo lost in the rhododendrons.</p>
         <div class="scorecard-actions">
-          <button id="btn-crash-restart" class="ink-cta" type="button">Restart Run</button>
+          <button id="btn-crash-restart" class="ink-cta" type="button">Restart Run <kbd>R</kbd></button>
           <button id="btn-crash-menu" class="ink-secondary-btn" type="button">Menu <kbd>M</kbd></button>
         </div>
       </div>
@@ -285,7 +287,7 @@
       <div class="sketch-card finish-card">
         <div id="final-stage-kicker" class="card-kicker">LEVEL 1 COMPLETE · PISGAH NATIONAL FOREST</div>
         <h2 id="final-track-name">JASMINE PEAK RIDGE</h2>
-        <div id="final-rider-label" class="final-rider-label">Rider: Neighborhood Dad · 1.0× Steeze</div>
+        <div id="final-rider-label" class="final-rider-label">Rider: Neighborhood Dad Tom · 1.25× Steeze</div>
         <div id="unlock-banner" class="unlock-banner hidden">NEW RIDER UNLOCKED!</div>
         <div class="score-grid">
           <div class="score-row">
@@ -308,7 +310,7 @@
         <div id="final-trick-breakdown" class="final-trick-breakdown"></div>
         <div id="final-unlock-progress" class="final-unlock-progress"></div>
         <div class="scorecard-actions">
-          <button id="btn-play-again" class="ink-cta" type="button">Play Again</button>
+          <button id="btn-play-again" class="ink-cta" type="button">Play Again <kbd>R</kbd></button>
           <button id="btn-finish-menu" class="ink-secondary-btn" type="button">Main Menu <kbd>M</kbd></button>
         </div>
       </div>

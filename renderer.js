@@ -76,18 +76,24 @@ function sketchLine(ctx, x1, y1, x2, y2, seed = 1, jitter = 1.2) {
   ctx.stroke();
 }
 
+const MAX_VIEW_W = 1280;
+const MAX_VIEW_H = 720;
+const MAX_DPR = 1.5;
+
 export function createRenderer(canvas) {
-  const ctx = canvas.getContext("2d");
+  const ctx = canvas.getContext("2d", { alpha: false });
   const paperPattern = createPaperPattern(ctx);
 
   function resize() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const w = window.innerWidth;
-    const h = window.innerHeight;
+    const dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
+    const parent = canvas.parentElement;
+    const rect = parent ? parent.getBoundingClientRect() : null;
+    const rawW = rect && rect.width > 0 ? rect.width : window.innerWidth;
+    const rawH = rect && rect.height > 0 ? rect.height : window.innerHeight;
+    const w = Math.max(320, Math.min(MAX_VIEW_W, Math.round(rawW)));
+    const h = Math.max(180, Math.min(MAX_VIEW_H, Math.round(rawH)));
     canvas.width = Math.floor(w * dpr);
     canvas.height = Math.floor(h * dpr);
-    canvas.style.width = `${w}px`;
-    canvas.style.height = `${h}px`;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     return { w, h, dpr };
   }
@@ -2061,14 +2067,17 @@ export function createRenderer(canvas) {
     drawBlueRidgeParallax(cam, level, w, h);
     drawMidgroundForest(cam, level, w, h);
 
+    const viewScale = w / MAX_VIEW_W;
+    const effZoom = cam.zoom * viewScale;
+
     // 3. World-space camera transform
     ctx.save();
     ctx.translate(w * 0.5, h * 0.54);
-    ctx.scale(cam.zoom, cam.zoom);
+    ctx.scale(effZoom, effZoom);
     ctx.translate(-cam.x, -cam.y);
 
-    const halfW = (w * 0.5) / cam.zoom;
-    const halfH = (h * 0.6) / cam.zoom;
+    const halfW = (w * 0.5) / effZoom;
+    const halfH = (h * 0.6) / effZoom;
     const minVisX = cam.x - halfW;
     const maxVisX = cam.x + halfW;
     const maxVisY = cam.y + halfH;

@@ -4,22 +4,22 @@
 export const CHARACTERS = [
   {
     id: "bent-creek-dad",
-    name: "Neighborhood Dad",
-    bikeName: "Clapped 2016 Trek Fuel EX",
+    name: "Neighborhood Dad Tom",
+    bikeName: "Trek Slash: Fox Factory Everything",
     tagline: "Steady mid-travel trail dad energy.",
     quote: "Hurry up! I got to pick up my kids from daycare.",
-    speedLabel: "Low",
-    speedLevel: 1, // 1..4
-    steezeLabel: "Low",
-    steezeLevel: 2, // 1..4
-    steezeMult: 1.0,
+    speedLabel: "3/5",
+    speedLevel: 3, // 1..5
+    steezeLabel: "3/5",
+    steezeLevel: 3, // 1..5
+    steezeMult: 1.25,
     unlockRequirement: null,
     physics: {
-      airDragMult: 1.0,
-      pedalForceMult: 1.0,
-      pedalMaxOmega: 0.5,
-      pedalMaxSpeedX: 11.2,
-      coastAssist: 0,
+      airDragMult: 0.65,
+      pedalForceMult: 1.18,
+      pedalMaxOmega: 0.58,
+      pedalMaxSpeedX: 12.8,
+      coastAssist: 0.0011,
       airPitchMult: 1.0,
       trickSpeedMult: 1.0,
       headAngleRad: 1.1345, // 65 deg classic trail
@@ -56,24 +56,24 @@ export const CHARACTERS = [
     bikeName: "S-works Epic: 32in wheels, 20.69lbs",
     tagline: "Aero lycra rocket built for Strava KOMs.",
     quote: "STRAVA, OUT OF MY WAY",
-    speedLabel: "High",
-    speedLevel: 3, // 1..4
-    steezeLabel: "Med",
-    steezeLevel: 3, // 1..4
-    steezeMult: 1.25,
+    speedLabel: "4/5",
+    speedLevel: 4, // 1..5
+    steezeLabel: "2/5",
+    steezeLevel: 2, // 1..5
+    steezeMult: 1.0,
     unlockRequirement: {
       characterId: "bent-creek-dad",
-      characterName: "Neighborhood Dad",
+      characterName: "Neighborhood Dad Tom",
       runs: 3,
     },
     physics: {
       airDragMult: 0.45,
-      pedalForceMult: 1.28,
-      pedalMaxOmega: 0.64,
-      pedalMaxSpeedX: 14.0,
-      coastAssist: 0.0018, // ~25% faster downhill coasting & acceleration
-      airPitchMult: 1.0,
-      trickSpeedMult: 1.05,
+      pedalForceMult: 1.38,
+      pedalMaxOmega: 0.68,
+      pedalMaxSpeedX: 14.6,
+      coastAssist: 0.002,
+      airPitchMult: 0.94,
+      trickSpeedMult: 0.92,
       headAngleRad: 1.1956, // 68.5 deg snappy XC geometry
       forkRestLen: 39,
       forkMinLen: 21,
@@ -105,27 +105,27 @@ export const CHARACTERS = [
   {
     id: "endurbro",
     name: "Endurbro Dennis",
-    bikeName: "Raaw Madonna - Mullet",
+    bikeName: "2016 Santa Cruz Nomad: Clapped",
     tagline: "Slack 170mm sled & maximum steeze.",
     quote: "Don't DuPont Pisgah.",
-    speedLabel: "Med",
-    speedLevel: 2, // 1..4
-    steezeLabel: "High",
-    steezeLevel: 4, // 1..4
-    steezeMult: 1.6,
+    speedLabel: "2/5",
+    speedLevel: 2, // 1..5
+    steezeLabel: "5/5",
+    steezeLevel: 5, // 1..5
+    steezeMult: 1.75,
     unlockRequirement: {
       characterId: "xc-kevin",
       characterName: "XC Kevin",
       runs: 3,
     },
     physics: {
-      airDragMult: 0.72,
-      pedalForceMult: 1.14,
-      pedalMaxOmega: 0.56,
-      pedalMaxSpeedX: 12.6,
-      coastAssist: 0.0009, // ~12% faster downhill coasting & acceleration
-      airPitchMult: 1.08,
-      trickSpeedMult: 1.1,
+      airDragMult: 0.85,
+      pedalForceMult: 1.02,
+      pedalMaxOmega: 0.51,
+      pedalMaxSpeedX: 11.4,
+      coastAssist: 0.0003,
+      airPitchMult: 1.12,
+      trickSpeedMult: 1.16,
       headAngleRad: 1.0996, // 63 deg slack long-travel enduro
       forkRestLen: 52,
       forkMinLen: 18,
@@ -160,10 +160,10 @@ export const CHARACTERS = [
     bikeName: "Amflow PX Pro: Jailbroken 60mph",
     tagline: "Full-power DJI torque & zero trail etiquette.",
     quote: "Who needs cardio when you got torque?",
-    speedLabel: "Max",
-    speedLevel: 4, // 1..4
-    steezeLabel: "Min",
-    steezeLevel: 1, // 1..4
+    speedLabel: "5/5",
+    speedLevel: 5, // 1..5
+    steezeLabel: "1/5",
+    steezeLevel: 1, // 1..5
     steezeMult: 0.75,
     unlockRequirement: {
       characterId: "endurbro",
@@ -171,13 +171,13 @@ export const CHARACTERS = [
       runs: 3,
     },
     physics: {
-      airDragMult: 0.3,
+      airDragMult: 0.28,
       pedalForceMult: 1.65,
       pedalMaxOmega: 0.78,
       pedalMaxSpeedX: 16.5,
       coastAssist: 0.0028, // Maximum motor-assisted downhill speed
-      airPitchMult: 0.88,
-      trickSpeedMult: 0.85,
+      airPitchMult: 0.86,
+      trickSpeedMult: 0.84,
       headAngleRad: 1.1257, // 64.5 deg all-mountain e-MTB
       forkRestLen: 48,
       forkMinLen: 19,

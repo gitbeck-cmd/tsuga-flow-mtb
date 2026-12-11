@@ -856,7 +856,7 @@ const PADLOCK_SVG = `<svg viewBox="0 0 24 24" width="13" height="13" fill="none"
 
 function renderStatPips(level, isSteeze = false) {
   let html = "";
-  for (let i = 1; i <= 4; i++) {
+  for (let i = 1; i <= 5; i++) {
     const cls = i <= level ? (isSteeze ? "pip filled steeze" : "pip filled") : "pip";
     html += `<span class="${cls}"></span>`;
   }
@@ -1066,11 +1066,11 @@ function renderMainMenu() {
         </div>
         <div class="stat-bar-row">
           <span>Speed</span>
-          <div class="stat-pips">${renderStatPips(char.speedLevel, false)}<span class="stat-text-tag">${char.speedLabel}</span></div>
+          <div class="stat-pips">${renderStatPips(char.speedLevel, false)}<span class="stat-text-tag">${char.speedLevel}/5</span></div>
         </div>
         <div class="stat-bar-row">
           <span>Steeze</span>
-          <div class="stat-pips">${renderStatPips(char.steezeLevel, true)}<span class="stat-text-tag">${char.steezeMult}×</span></div>
+          <div class="stat-pips">${renderStatPips(char.steezeLevel, true)}<span class="stat-text-tag">${char.steezeLevel}/5</span></div>
         </div>
       </div>
       ${footerHtml}
@@ -1818,6 +1818,12 @@ window.addEventListener("keydown", (e) => {
     return;
   }
 
+  if (e.code === "KeyR" && !e.repeat && (gameState === "crashed" || gameState === "finished")) {
+    e.preventDefault();
+    resetRun({ showHud: true, keepMenuState: false });
+    return;
+  }
+
   if (setKey(e.code, true)) {
     e.preventDefault();
   }
@@ -1842,9 +1848,35 @@ window.addEventListener("blur", () => {
   clearKbPressed();
 });
 
+const gameRootEl = document.getElementById("game-root");
+
+/**
+ * Scale the fixed-aspect main menu sheet proportionally when the viewport is
+ * smaller than 1280x720 so every card and the Drop In button remain visible
+ * without clipping or scrollbars.
+ */
+function updateViewportUiScale() {
+  if (!gameRootEl) return;
+  const rect = gameRootEl.getBoundingClientRect();
+  if (rect.width <= 0 || rect.height <= 0) return;
+  const scale = Math.min(1, rect.width / 1280, rect.height / 720);
+  gameRootEl.style.setProperty("--menu-scale", scale.toFixed(4));
+}
+
+updateViewportUiScale();
+
 window.addEventListener("resize", () => {
+  updateViewportUiScale();
   renderer.handleResize();
 });
+
+if (gameRootEl && typeof ResizeObserver !== "undefined") {
+  const rootResizeObserver = new ResizeObserver(() => {
+    updateViewportUiScale();
+    renderer.handleResize();
+  });
+  rootResizeObserver.observe(gameRootEl);
+}
 
 btnDropIn.addEventListener("click", () => {
   startRun();
