@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Jasmine Peak Ridge — Tsuga Flow MTB</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="game-root">
+    <canvas id="game-canvas" aria-label="Jasmine Peak Ridge Mountain Bike Game"></canvas>
+
+    <!-- Startup Username Prompt Modal -->
+    <div id="username-overlay" class="overlay username-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="username-title">
+      <div class="sketch-card username-card">
+        <div class="card-kicker">TSUGA FLOW MTB · RIDER CHECK-IN</div>
+        <h2 id="username-title">Enter Your Username</h2>
+        <p class="overlay-sub">Record your trail times and leaderboard scores under your name.</p>
+        <form id="username-form" class="username-form" novalidate>
+          <input id="username-input" type="text" maxlength="18" autocomplete="off" placeholder="e.g. TrailRipper" aria-label="Username" />
+          <div id="username-error" class="username-error hidden">Please enter a username to continue.</div>
+          <button id="btn-username-submit" class="ink-cta" type="submit">Continue</button>
+        </form>
+      </div>
+    </div>
+
+    <!-- Main Menu Landing Page (Pisgah Sketchbook Style) -->
+    <section id="main-menu-overlay" class="menu-overlay" role="dialog" aria-label="Main Menu">
+      <div class="menu-sheet">
+        <header class="menu-header">
+          <div class="menu-header-top">
+            <h1 class="menu-title">TSUGA FLOW MTB</h1>
+            <div class="menu-player-bar">
+              <span>Player: <strong id="menu-player-name">—</strong></span>
+              <button id="btn-switch-user" class="dev-btn" type="button" title="Change username">Switch</button>
+            </div>
+          </div>
+          <nav class="menu-tabs" role="tablist" aria-label="Main Menu Tabs">
+            <button id="tab-btn-game" class="menu-tab-btn active" type="button" role="tab" aria-selected="true" aria-controls="tab-panel-game">Game</button>
+            <button id="tab-btn-controls" class="menu-tab-btn" type="button" role="tab" aria-selected="false" aria-controls="tab-panel-controls">Controls</button>
+            <button id="tab-btn-leaderboard" class="menu-tab-btn" type="button" role="tab" aria-selected="false" aria-controls="tab-panel-leaderboard">Leaderboard</button>
+          </nav>
+        </header>
+
+        <div id="tab-panel-game" class="menu-tab-panel" role="tabpanel" aria-labelledby="tab-btn-game">
+          <div class="menu-section">
+            <div class="section-heading">
+              <h2>Choose Your Rider</h2>
+              <span class="section-sub">Complete runs to unlock faster &amp; steezier riders</span>
+            </div>
+            <div id="rider-cards" class="card-grid rider-grid"></div>
+          </div>
+
+          <div class="menu-section">
+            <div class="section-heading">
+              <h2>Select Trail</h2>
+              <span class="section-sub">Pick your line down the Blue Ridge</span>
+            </div>
+            <div id="track-cards" class="card-grid track-grid"></div>
+          </div>
+
+          <footer class="menu-footer">
+            <button id="btn-drop-in" class="ink-cta menu-drop-btn" type="button">
+              Drop In
+            </button>
+          </footer>
+
+          <!-- Subtle Dev / Testing Utility Bar -->
+          <div class="menu-dev-tools" aria-label="Developer Testing Tools">
+            <button id="btn-dev-unlock" class="dev-btn" type="button" title="Unlock all riders for testing">
+              Unlock All: OFF
+            </button>
+            <button id="btn-dev-reset" class="dev-btn dev-reset" type="button" title="Reset localStorage progression">
+              Reset Progress
+            </button>
+          </div>
+        </div>
+
+        <div id="tab-panel-controls" class="menu-tab-panel hidden" role="tabpanel" aria-labelledby="tab-btn-controls">
+          <div class="kb-controls-wrap">
+            <div class="kb-legend">
+              <span class="kb-legend-item"><span class="kb-swatch role-drive"></span>Drive &amp; Hop</span>
+              <span class="kb-legend-item"><span class="kb-swatch role-brake"></span>Brake</span>
+              <span class="kb-legend-item"><span class="kb-swatch role-trick"></span>Pitch &amp; Air Tricks</span>
+              <span class="kb-legend-item"><span class="kb-swatch role-sys"></span>System &amp; Menu</span>
+              <span class="kb-legend-hint">Hover or press any highlighted key to inspect</span>
+            </div>
+
+            <div class="kb-deck">
+              <div class="kb-main" aria-label="QWERTY Keyboard Controls">
+                <div class="kb-row kb-row-1">
+                  <button type="button" class="kb-key kb-active role-trick" data-code="KeyQ" data-title="Q — Hold Air Trick" data-desc="Hold mid-air to pull a random freestyle trick and climb Weak Sauce → Solid → Huge. Release before landing to recover! Tap multiple times in one jump or combine with flips for a Combo Trick.">
+                    <span class="kb-cap">Q</span><span class="kb-sub">Trick</span>
+                  </button>
+                  <button type="button" class="kb-key kb-active role-trick" data-code="KeyW" data-title="W — Pitch Forward / Nose Manual / Frontflip" data-desc="In the air: spin forward for a Frontflip (stack with Q/E for a Combo Trick!). On the ground: brake front wheel &amp; shift forward into a Nose Manual.">
+                    <span class="kb-cap">W</span><span class="kb-sub">Fwd/Flip</span>
+                  </button>
+                  <button type="button" class="kb-key kb-active role-trick" data-code="KeyE" data-title="E — Hold Air Trick" data-desc="Hold mid-air to pull a random freestyle trick and climb Weak Sauce → Solid → Huge. Release before landing to recover! Tap multiple times in one jump or combine with flips for a Combo Trick.">
+                    <span class="kb-cap">E</span><span class="kb-sub">Trick</span>
+                  </button>
+                  <div class="kb-key kb-ghost" aria-hidden="true"><span class="kb-cap">R</span></div>
+                  <div class="kb-key kb-ghost" aria-hidden="true"><span class="kb-cap">T</span></div>
+                  <div class="kb-key kb-ghost" aria-hidden="true"><span class="kb-cap">Y</span></div>
+                  <div class="kb-key kb-ghost" aria-hidden="true"><span class="kb-cap">U</span></div>
+                  <div class="kb-key kb-ghost" aria-hidden="true"><span class="kb-cap">I</span></div>
+                  <div class="kb-key kb-ghost" aria-hidden="true"><span class="kb-cap">O</span></div>
+                  <div class="kb-key kb-ghost" aria-hidden="true"><span class="kb-cap">P</span></div>
+                </div>
+
+                <div class="kb-row kb-row-2">
+                  <button type="button" class="kb-key kb-active role-brake" data-code="KeyA" data-title="A — Brake" data-desc="Apply front &amp; rear braking resistance and carve dirt skids. Essential for scrubbing speed before steep Soamer Limpson chutes &amp; catch berms!">
+                    <span class="kb-cap">A</span><span class="kb-sub">Brake</span>
+                  </button>
+                  <button type="button" class="kb-key kb-active role-trick" data-code="KeyS" data-title="S — Pitch Back / Manual / Backflip" data-desc="In the air: spin backward for a Backflip (stack with Q/E for a Combo Trick!). On the ground: lift the front wheel to balance a Manual.">
+                    <span class="kb-cap">S</span><span class="kb-sub">Back/Flip</span>
+                  </button>
+                  <button type="button" class="kb-key kb-active role-drive" data-code="KeyD" data-title="D — Pedal" data-desc="Apply forward drive torque when the rear wheel is grounded to sprint out of the gate or recover momentum.">
+                    <span class="kb-cap">D</span><span class="kb-sub">Pedal</span>
+                  </button>
+                  <div class="kb-key kb-ghost" aria-hidden="true"><span class="kb-cap">F</span></div>
+                  <div class="kb-key kb-ghost" aria-hidden="true"><span class="kb-cap">G</span></div>
+                  <div class="kb-key kb-ghost" aria-hidden="true"><span class="kb-cap">H</span></div>
+                  <div class="kb-key kb-ghost" aria-hidden="true"><span class="kb-cap">J</span></div>
+                  <div class="kb-key kb-ghost" aria-hidden="true"><span class="kb-cap">K</span></div>
+                  <div class="kb-key kb-ghost" aria-hidden="true"><span class="kb-cap">L</span></div>
+                  <button type="button" class="kb-key kb-active kb-enter role-sys" data-code="Enter" data-title="Enter — Drop In / Play Again" data-desc="Launch onto the selected trail from the Game menu or start a fresh run from the end-of-stage scorecard.">
+                    <span class="kb-cap">Enter</span><span class="kb-sub">Drop In</span>
+                  </button>
+                </div>
+
+                <div class="kb-row kb-row-3">
+                  <div class="kb-key kb-ghost" aria-hidden="true"><span class="kb-cap">Z</span></div>
+                  <div class="kb-key kb-ghost" aria-hidden="true"><span class="kb-cap">X</span></div>
+                  <div class="kb-key kb-ghost" aria-hidden="true"><span class="kb-cap">C</span></div>
+                  <button type="button" class="kb-key kb-active role-sys" data-code="KeyV" data-title="V — Mute / Unmute Audio" data-desc="Toggle procedural Web Audio sound effects (freehub ratchet buzz, dirt crunch, suspension whoosh &amp; crash SFX).">
+                    <span class="kb-cap">V</span><span class="kb-sub">Sound</span>
+                  </button>
+                  <div class="kb-key kb-ghost" aria-hidden="true"><span class="kb-cap">B</span></div>
+                  <div class="kb-key kb-ghost" aria-hidden="true"><span class="kb-cap">N</span></div>
+                  <button type="button" class="kb-key kb-active role-sys" data-code="KeyM" data-title="M — Main Menu" data-desc="Return to the Main Menu anytime during a run to switch riders, change trails, or check the leaderboards.">
+                    <span class="kb-cap">M</span><span class="kb-sub">Menu</span>
+                  </button>
+                  <div class="kb-key kb-ghost" aria-hidden="true"><span class="kb-cap">,</span></div>
+                  <div class="kb-key kb-ghost" aria-hidden="true"><span class="kb-cap">.</span></div>
+                </div>
+
+                <div class="kb-row kb-row-4">
+                  <button type="button" class="kb-key kb-active kb-space role-drive" data-code="Space" data-title="Spacebar — Bunny Hop (+25% Lip Boost!)" data-desc="Pop upward whenever at least one wheel is grounded (or within coyote time). Press on the lip of any jump for a +25% Boosted! launch!">
+                    <span class="kb-cap">SPACE</span><span class="kb-sub">Bunny Hop · +25% Lip Boost</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="kb-arrows" aria-label="Arrow Key Controls">
+                <div class="kb-arrow-top">
+                  <button type="button" class="kb-key kb-active role-trick" data-code="ArrowUp" data-title="↑ Arrow — Pitch Forward / Nose Manual / Frontflip" data-desc="Alt control for W: spin forward for Frontflips mid-air, or pitch onto the front wheel for a Nose Manual.">
+                    <span class="kb-cap">↑</span><span class="kb-sub">Fwd/Flip</span>
+                  </button>
+                </div>
+                <div class="kb-arrow-bottom">
+                  <button type="button" class="kb-key kb-active role-brake" data-code="ArrowLeft" data-title="← Arrow — Brake" data-desc="Alt control for A: brake both wheels to scrub speed before rough tech and steep catch berms.">
+                    <span class="kb-cap">←</span><span class="kb-sub">Brake</span>
+                  </button>
+                  <button type="button" class="kb-key kb-active role-trick" data-code="ArrowDown" data-title="↓ Arrow — Pitch Back / Manual / Backflip" data-desc="Alt control for S: spin backward for Backflips mid-air, or hold a Manual on the rear wheel.">
+                    <span class="kb-cap">↓</span><span class="kb-sub">Back/Flip</span>
+                  </button>
+                  <button type="button" class="kb-key kb-active role-drive" data-code="ArrowRight" data-title="→ Arrow — Pedal" data-desc="Alt control for D: pedal forward when the rear tire is grounded.">
+                    <span class="kb-cap">→</span><span class="kb-sub">Pedal</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div class="kb-detail-bar" aria-live="polite">
+              <strong id="kb-detail-title">Combo Tricks &amp; Air Tiers</strong>
+              <span id="kb-detail-desc">Hold Q or E mid-air to climb Weak Sauce → Solid → Huge (release before landing!). Tap Q/E multiple times in one jump or combine with W/S flips for a Combo Trick!</span>
+            </div>
+          </div>
+        </div>
+
+        <div id="tab-panel-leaderboard" class="menu-tab-panel hidden" role="tabpanel" aria-labelledby="tab-btn-leaderboard">
+          <div class="lb-toolbar">
+            <span id="lb-status-pill" class="lb-status-pill">Local Leaderboard</span>
+            <button id="btn-lb-refresh" class="dev-btn" type="button" title="Refresh global leaderboard">Refresh</button>
+          </div>
+          <div id="leaderboard-sections" class="leaderboard-grid"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Minimalist Sketchbook Top HUD -->
+    <header id="hud-top" class="hidden">
+      <div class="hud-left">
+        <div class="trail-tag">
+          <span id="hud-trail-name" class="trail-name">JASMINE PEAK RIDGE</span>
+          <span class="trail-sep">·</span>
+          <span id="section-label">1. Start Gate &amp; Roll-In</span>
+        </div>
+        <div id="hud-rider-tag" class="rider-pill" title="Active Rider & Steeze Multiplier">
+          <span id="hud-rider-name">Neighborhood Dad</span>
+          <span id="hud-steeze-mult" class="steeze-badge">1.0×</span>
+        </div>
+      </div>
+
+      <div class="hud-stats">
+        <div class="stat-pill">
+          <span class="stat-label">TIME</span>
+          <span id="hud-timer" class="stat-value">00:00.00</span>
+        </div>
+        <div class="stat-pill">
+          <span class="stat-label">STYLE</span>
+          <span id="hud-style" class="stat-value">0</span>
+        </div>
+        <div id="hud-combo-wrap" class="stat-pill combo-pill hidden">
+          <span class="stat-label">COMBO</span>
+          <span id="hud-combo" class="stat-value">+0</span>
+        </div>
+      </div>
+
+      <div class="hud-actions">
+        <button id="btn-menu" class="ink-text-btn" type="button" title="Main Menu (M)" aria-label="Main Menu">
+          <span>Menu</span><kbd>M</kbd>
+        </button>
+        <button id="btn-audio" class="ink-icon-btn" type="button" title="Toggle Sound (V)" aria-label="Toggle Sound">
+          <svg id="icon-sound-on" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+          </svg>
+          <svg id="icon-sound-off" class="hidden" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+            <line x1="23" y1="9" x2="17" y2="15"></line>
+            <line x1="17" y1="9" x2="23" y2="15"></line>
+          </svg>
+        </button>
+        <button id="btn-restart" class="ink-icon-btn" type="button" title="Restart Run" aria-label="Restart Run">
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path>
+            <polyline points="3 3 3 8 8 8"></polyline>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Live Trick / Balance Banner -->
+    <div id="live-trick-banner" class="hidden"></div>
+
+    <!-- Large Completed Trick Confirmation Popup -->
+    <div id="trick-confirm-popup" class="trick-confirm-popup hidden" aria-live="polite">
+      <div id="trick-confirm-level" class="tc-level">SOLID</div>
+      <div id="trick-confirm-name" class="tc-name">WHIP</div>
+      <div id="trick-confirm-pts" class="tc-pts">+350 PTS</div>
+    </div>
+
+    <!-- Bottom-Left Subtle Controls Legend -->
+    <aside id="hud-controls" class="hidden" aria-label="Controls">
+      <div class="ctrl-row"><kbd>D</kbd><span>Pedal</span><kbd>A</kbd><span>Brake</span><kbd>Space</kbd><span>Hop</span></div>
+      <div class="ctrl-row"><kbd>W</kbd><kbd>S</kbd><span>Pitch / Manual</span><kbd>Q</kbd><kbd>E</kbd><span>Hold: Air Trick</span><kbd>M</kbd><span>Menu</span></div>
+    </aside>
+
+    <!-- Bottom-Right Progress Bar -->
+    <aside id="hud-progress" class="hidden" aria-label="Trail Progress">
+      <div class="progress-track">
+        <div id="progress-fill" class="progress-fill"></div>
+        <div id="progress-dot" class="progress-dot"></div>
+      </div>
+      <span id="progress-pct">0%</span>
+    </aside>
+
+    <!-- Crash Overlay -->
+    <div id="crash-overlay" class="overlay hidden" role="dialog" aria-live="polite">
+      <div class="sketch-card crash-card">
+        <div class="card-kicker">PISGAH ROCKS: 1 · RIDER: 0</div>
+        <h2 id="crash-title">YARD SALE!</h2>
+        <p id="crash-subtitle">Pending combo lost in the rhododendrons.</p>
+        <div class="scorecard-actions">
+          <button id="btn-crash-restart" class="ink-cta" type="button">Restart Run</button>
+          <button id="btn-crash-menu" class="ink-secondary-btn" type="button">Menu <kbd>M</kbd></button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Finish Banner Scorecard Overlay -->
+    <div id="finish-overlay" class="overlay hidden" role="dialog" aria-live="polite">
+      <div class="sketch-card finish-card">
+        <div id="final-stage-kicker" class="card-kicker">LEVEL 1 COMPLETE · PISGAH NATIONAL FOREST</div>
+        <h2 id="final-track-name">JASMINE PEAK RIDGE</h2>
+        <div id="final-rider-label" class="final-rider-label">Rider: Neighborhood Dad · 1.0× Steeze</div>
+        <div id="unlock-banner" class="unlock-banner hidden">NEW RIDER UNLOCKED!</div>
+        <div class="score-grid">
+          <div class="score-row">
+            <span>Run Time</span>
+            <strong id="final-time">00:00.00</strong>
+          </div>
+          <div class="score-row">
+            <span id="final-style-label">Style Points</span>
+            <strong id="final-style">0</strong>
+          </div>
+          <div class="score-row">
+            <span>Speed Bonus</span>
+            <strong id="final-speed-bonus">+0</strong>
+          </div>
+          <div class="score-row total-row">
+            <span>Total Score</span>
+            <strong id="final-total">0</strong>
+          </div>
+        </div>
+        <div id="final-trick-breakdown" class="final-trick-breakdown"></div>
+        <div id="final-unlock-progress" class="final-unlock-progress"></div>
+        <div class="scorecard-actions">
+          <button id="btn-play-again" class="ink-cta" type="button">Play Again</button>
+          <button id="btn-finish-menu" class="ink-secondary-btn" type="button">Main Menu <kbd>M</kbd></button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="vendor/matter.min.js"></script>
+  <script type="module" src="main.js"></script>
+</body>
+</html>

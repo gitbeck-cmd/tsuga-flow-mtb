@@ -1,0 +1,9 @@
+{
+  "name": "tsuga-flow-mtb",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Tsuga Flow MTB - Pisgah sketchbook 2D mountain bike physics & stunt game with Netlify Blobs global leaderboards.",
+  "dependencies": {
+    "@netlify/blobs": "^8.1.0"
+  }
+}
