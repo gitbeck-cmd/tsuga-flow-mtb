@@ -6,5 +6,11 @@
     "directory": ".",
     "binding": "ASSETS",
     "run_worker_first": ["/api/*"]
-  }
+  },
+  "kv_namespaces": [
+    {
+      "binding": "LEADERBOARD_KV",
+      "id": "702866cfb76a48a8856e2d716e148c4d"
+    }
+  ]
 }
