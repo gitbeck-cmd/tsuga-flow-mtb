@@ -1236,7 +1236,7 @@ async function copyOrShareReplayUrl(url, titleText, statusEl) {
 
   if (isTouchDevice && typeof navigator.share === "function") {
     try {
-      await navigator.share({ title: titleText || "Tsuga Flow MTB Replay", url });
+      await navigator.share({ title: titleText || "Rhodo Flow MTB Replay", url });
       showMsg("Replay link shared!");
       return;
     } catch (err) {
@@ -3613,7 +3613,7 @@ if (elReplaysList) {
     if (copyBtn && copyBtn.dataset.copyReplay) {
       const id = copyBtn.dataset.copyReplay;
       const url = buildReplayShareUrl(id);
-      copyOrShareReplayUrl(url, "Tsuga Flow MTB Replay", null);
+      copyOrShareReplayUrl(url, "Rhodo Flow MTB Replay", null);
       const prevText = copyBtn.textContent;
       copyBtn.textContent = "Copied!";
       setTimeout(() => {
@@ -3753,8 +3753,8 @@ for (const statusEl of [elCrashShareStatus, elFinishShareStatus]) {
       const id = copyBtn.dataset.copySavedId;
       const url = buildReplayShareUrl(id);
       const title = lastRunMeta
-        ? `${lastRunMeta.playerName} on ${lastRunMeta.trackName} — Tsuga Flow MTB`
-        : "Tsuga Flow MTB Replay";
+        ? `${lastRunMeta.playerName} on ${lastRunMeta.trackName} — Rhodo Flow MTB`
+        : "Rhodo Flow MTB Replay";
       copyOrShareReplayUrl(url, title, null);
       copyBtn.textContent = "Copied!";
       setTimeout(() => {
@@ -3807,7 +3807,7 @@ if (btnReplayCopy) {
       const url = buildReplayShareUrl(activeReplayRecord.id);
       copyOrShareReplayUrl(
         url,
-        `${activeReplayRecord.player_name} — Tsuga Flow MTB Replay`,
+        `${activeReplayRecord.player_name} — Rhodo Flow MTB Replay`,
         elReplayHudStatus
       );
     }
