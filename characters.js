@@ -58,7 +58,7 @@ export const CHARACTERS = [
     shortName: "Kara",
     unlockRuns: 0,
     bikeName: "Skittles: taste the rainbow",
-    tagline: "Urban advocate by day, electric-green trail ripper and downhill Swiftie by dusk.",
+    tagline: "Urban advocate by day, downhill Swiftie by dusk.",
     quote: "Clearing tabletops, then clearing the city council agenda.",
     speedLabel: "3/5",
     speedLevel: 3, // 1..5
@@ -321,7 +321,7 @@ export const CHARACTERS = [
     shortName: "Greta",
     unlockRuns: 8,
     bikeName: "Transition: PBJ",
-    tagline: "Pint-sized dirt-jump prodigy sending the biggest lines.",
+    tagline: "Pint sized prodigy with an annual Kanuga pass",
     quote: "Hold my fruit snacks, I'm hitting the big line.",
     speedLabel: "5/5",
     speedLevel: 5, // 1..5
