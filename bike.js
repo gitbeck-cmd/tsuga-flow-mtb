@@ -143,20 +143,26 @@ export function solve2BoneIK(root, target, l1, l2, bendDir = 1) {
 
 export function createBike(world, spawnX, rawSpawnY, character = CHARACTERS[0], opts = {}) {
   const phys = character.physics;
+  const vis = character.visuals || {};
+  const riderScale = vis.riderScale || 1.0;
+  const torsoHalfH = 15 * riderScale;
+  const headRadius = 11.5 * (0.82 + 0.18 * riderScale);
   const hardImpactCrashSpeed = opts.hardImpactCrashSpeed || 0;
   const dims = {
     ...BIKE_DIMS,
+    ...(phys.dimsOverrides || {}),
     forkAxis: { x: Math.cos(phys.headAngleRad), y: Math.sin(phys.headAngleRad) },
     forkRestLen: phys.forkRestLen,
     forkMinLen: phys.forkMinLen,
     forkMaxLen: phys.forkMaxLen,
+    swingarmMinAngle: phys.swingarmMinAngle ?? BIKE_DIMS.swingarmMinAngle,
     swingarmMaxAngle: phys.swingarmMaxAngle,
+    isHardtail: Boolean(phys.isHardtail),
   };
-  const extraForkY = Math.max(
-    0,
-    dims.headBottom.y + dims.forkRestLen * dims.forkAxis.y + dims.wheelRadius - 62
-  );
-  const spawnY = rawSpawnY - extraForkY;
+  const rearWheelDrop = dims.bb.y + dims.swingarmDrop + dims.wheelRadius;
+  const frontWheelDrop = dims.headBottom.y + dims.forkRestLen * dims.forkAxis.y + dims.wheelRadius;
+  const maxWheelDrop = Math.max(rearWheelDrop, frontWheelDrop);
+  const spawnY = rawSpawnY + (62 - maxWheelDrop);
 
   const bikeGroup = -1;
   const bikeFilter = {
@@ -171,7 +177,7 @@ export function createBike(world, spawnX, rawSpawnY, character = CHARACTERS[0], 
   };
 
   // 1. Main Front Triangle Frame
-  const frame = Bodies.rectangle(spawnX, spawnY, 64, 34, {
+  const frame = Bodies.rectangle(spawnX, spawnY, dims.isHardtail ? 52 : 64, dims.isHardtail ? 26 : 34, {
     density: 0.0024,
     friction: 0.4,
     frictionAir: 0.00055 * phys.airDragMult,
@@ -190,14 +196,20 @@ export function createBike(world, spawnX, rawSpawnY, character = CHARACTERS[0], 
     x: (bbWorld.x + rearAxleInit.x) * 0.5,
     y: (bbWorld.y + rearAxleInit.y) * 0.5,
   };
-  const swingarm = Bodies.rectangle(swingarmCenter.x, swingarmCenter.y, 50, 14, {
-    density: 0.0016,
-    friction: 0.35,
-    frictionAir: 0.0005 * phys.airDragMult,
-    restitution: 0.05,
-    collisionFilter: { ...bikeFilter },
-    label: "bike-swingarm",
-  });
+  const swingarm = Bodies.rectangle(
+    swingarmCenter.x,
+    swingarmCenter.y,
+    Math.max(36, dims.swingarmLength + 2),
+    14,
+    {
+      density: 0.0016,
+      friction: 0.35,
+      frictionAir: 0.0005 * phys.airDragMult,
+      restitution: 0.05,
+      collisionFilter: { ...bikeFilter },
+      label: "bike-swingarm",
+    }
+  );
 
   // Local offsets on swingarm relative to swingarmCenter
   const swingPivotLocal = {
@@ -297,8 +309,8 @@ export function createBike(world, spawnX, rawSpawnY, character = CHARACTERS[0], 
     bodyB: swingarm,
     pointB: { ...swingRockerLocal },
     length: shockRestLen,
-    stiffness: 0.085,
-    damping: 0.16,
+    stiffness: dims.isHardtail ? 0.95 : 0.085,
+    damping: dims.isHardtail ? 0.35 : 0.16,
     label: "rear-shock",
   });
 
@@ -315,24 +327,35 @@ export function createBike(world, spawnX, rawSpawnY, character = CHARACTERS[0], 
   });
 
   // 6. Articulated Rider Core Bodies (Real collision bodies tracked to frame via Attack Position rig)
-  const riderTorso = Bodies.rectangle(spawnX - 13, spawnY - 48, 16, 32, {
-    angle: 0.5,
-    density: 0.0012,
-    friction: 0.6,
-    frictionAir: 0.0012 * phys.airDragMult,
-    restitution: 0.15,
-    collisionFilter: { ...riderFilter },
-    label: "rider-torso",
-  });
+  const riderTorso = Bodies.rectangle(
+    spawnX + dims.bb.x - 3 * riderScale,
+    spawnY + dims.bb.y - 66 * riderScale,
+    16 * clamp(riderScale, 0.8, 1.08),
+    32 * riderScale,
+    {
+      angle: 0.5,
+      density: 0.0012,
+      friction: 0.6,
+      frictionAir: 0.0012 * phys.airDragMult,
+      restitution: 0.15,
+      collisionFilter: { ...riderFilter },
+      label: "rider-torso",
+    }
+  );
 
-  const riderHead = Bodies.circle(spawnX + 5, spawnY - 75, 11.5, {
-    density: 0.0009,
-    friction: 0.6,
-    frictionAir: 0.0012 * phys.airDragMult,
-    restitution: 0.25,
-    collisionFilter: { ...riderFilter },
-    label: "rider-head",
-  });
+  const riderHead = Bodies.circle(
+    spawnX + dims.bb.x + 15 * riderScale,
+    spawnY + dims.bb.y - 93 * riderScale,
+    headRadius,
+    {
+      density: 0.0009,
+      friction: 0.6,
+      frictionAir: 0.0012 * phys.airDragMult,
+      restitution: 0.25,
+      collisionFilter: { ...riderFilter },
+      label: "rider-head",
+    }
+  );
 
   const bikeBodies = [frame, swingarm, forkLower, rearWheel, frontWheel];
   const riderBodies = [riderTorso, riderHead];
@@ -349,6 +372,8 @@ export function createBike(world, spawnX, rawSpawnY, character = CHARACTERS[0], 
     world,
     character,
     dims,
+    riderScale,
+    torsoHalfH,
     frame,
     swingarm,
     forkLower,
@@ -491,30 +516,30 @@ export function createBike(world, spawnX, rawSpawnY, character = CHARACTERS[0], 
     const trickId = state.airTrick.trick ? state.airTrick.trick.id : null;
     const trickAmt = state.airTrick.amplitude || 0;
 
-    let torsoLocalX = -13 + state.leanAmount * 8;
-    let torsoLocalY = -48 + state.riderCrouch;
+    let torsoLocalX = (dims.bb.x - 3) + state.leanAmount * (8 * riderScale);
+    let torsoLocalY = dims.bb.y - 66 * riderScale + state.riderCrouch * riderScale;
     let torsoTilt = 0.5 + state.leanAmount * 0.14 + state.riderCrouch * 0.014;
 
     if (trickAmt > 0.001) {
       if (trickId === "superman") {
         // Horizontal stretched Superman behind the handlebars
-        torsoLocalX = lerpVal(torsoLocalX, -18, trickAmt);
-        torsoLocalY = lerpVal(torsoLocalY, -54, trickAmt);
+        torsoLocalX = lerpVal(torsoLocalX, dims.bb.x - 8 * riderScale, trickAmt);
+        torsoLocalY = lerpVal(torsoLocalY, dims.bb.y - 72 * riderScale, trickAmt);
         torsoTilt = lerpVal(torsoTilt, 1.38, trickAmt);
       } else if (trickId === "no-hander") {
         // Tall proud upright Suicide No-Hander stance on the pedals
-        torsoLocalX = lerpVal(torsoLocalX, -15, trickAmt);
-        torsoLocalY = lerpVal(torsoLocalY, -58, trickAmt);
+        torsoLocalX = lerpVal(torsoLocalX, dims.bb.x - 5 * riderScale, trickAmt);
+        torsoLocalY = lerpVal(torsoLocalY, dims.bb.y - 76 * riderScale, trickAmt);
         torsoTilt = lerpVal(torsoTilt, 0.1, trickAmt);
       } else if (trickId === "tabletop") {
         // Tucked compact over flattened bike
-        torsoLocalX = lerpVal(torsoLocalX, -10, trickAmt);
-        torsoLocalY = lerpVal(torsoLocalY, -40, trickAmt);
+        torsoLocalX = lerpVal(torsoLocalX, dims.bb.x, trickAmt);
+        torsoLocalY = lerpVal(torsoLocalY, dims.bb.y - 58 * riderScale, trickAmt);
         torsoTilt = lerpVal(torsoTilt, 0.72, trickAmt);
       } else if (trickId === "no-footer") {
         // Compact forward-leaning upper body over bars while legs splay out
-        torsoLocalX = lerpVal(torsoLocalX, -8, trickAmt);
-        torsoLocalY = lerpVal(torsoLocalY, -50, trickAmt);
+        torsoLocalX = lerpVal(torsoLocalX, dims.bb.x + 2 * riderScale, trickAmt);
+        torsoLocalY = lerpVal(torsoLocalY, dims.bb.y - 68 * riderScale, trickAmt);
         torsoTilt = lerpVal(torsoTilt, 0.62, trickAmt);
       }
     }
@@ -535,14 +560,14 @@ export function createBike(world, spawnX, rawSpawnY, character = CHARACTERS[0], 
     Body.setAngularVelocity(riderTorso, fw);
 
     // Place head upright above shoulders looking steadily down the trail
-    const shoulderWorld = localToWorld(riderTorso, { x: 0, y: -15 });
+    const shoulderWorld = localToWorld(riderTorso, { x: 0, y: -torsoHalfH });
     const fwdX = Math.cos(frame.angle);
     const fwdY = Math.sin(frame.angle);
     const upX = Math.sin(frame.angle);
     const upY = -Math.cos(frame.angle);
     const headWorld = {
-      x: shoulderWorld.x + upX * 16 + fwdX * 5,
-      y: shoulderWorld.y + upY * 16 + fwdY * 5,
+      x: shoulderWorld.x + upX * (16 * riderScale) + fwdX * (5 * riderScale),
+      y: shoulderWorld.y + upY * (16 * riderScale) + fwdY * (5 * riderScale),
     };
 
     const fa = wrapAngle(frame.angle);
@@ -563,36 +588,51 @@ export function createBike(world, spawnX, rawSpawnY, character = CHARACTERS[0], 
   }
 
   // Airborne pitch control: fast, responsive 360 frontflips & backflips (scaled per rider Steeze/air agility)
-  function applyAirPitch(pitchDir) {
+  function applyAirPitch(pitchVal) {
     const pitchScale = phys.airPitchMult || 1.0;
     const AIR_MAX_OMEGA = 0.165 * pitchScale; // ~9.9 rad/s baseline -> full 360 flip in ~0.63s
     const AIR_ACCEL = 0.01 * pitchScale;
     const com = getAssemblyCOM(bikeAssembly);
     const fw = getOmega(frame);
-    if (pitchDir !== 0) {
-      const nextOmega = clamp(fw + pitchDir * AIR_ACCEL, -AIR_MAX_OMEGA, AIR_MAX_OMEGA);
-      rotateAssemblyAroundPivot(bikeAssembly, com, nextOmega - fw, bikeSpinBodies);
+    const mag = Math.abs(pitchVal);
+    if (mag > 0.001) {
+      const cap = AIR_MAX_OMEGA * mag;
+      const dir = Math.sign(pitchVal);
+      if (dir * fw > cap) {
+        const nextOmega = fw + (dir * cap - fw) * 0.12;
+        rotateAssemblyAroundPivot(bikeAssembly, com, nextOmega - fw, bikeSpinBodies);
+      } else {
+        let nextOmega = clamp(fw + pitchVal * AIR_ACCEL, -AIR_MAX_OMEGA, AIR_MAX_OMEGA);
+        if (dir > 0) nextOmega = Math.min(nextOmega, cap);
+        else nextOmega = Math.max(nextOmega, -cap);
+        rotateAssemblyAroundPivot(bikeAssembly, com, nextOmega - fw, bikeSpinBodies);
+      }
     } else {
       rotateAssemblyAroundPivot(bikeAssembly, com, -fw * 0.04, bikeSpinBodies);
     }
   }
 
   // Ground pitch control: gentle, deliberate Manuals (S) & front-braking Nose Manuals (W)
-  function applyGroundPitch(input, slopeAngle, rearGrounded, frontGrounded) {
+  function applyGroundPitch(input, pitchVal, slopeAngle, rearGrounded, frontGrounded) {
     const pitchRelSlope = wrapAngle(frame.angle - slopeAngle);
     const fw = getOmega(frame);
+    const pitchFwdMag = input.pitchForward ? 1 : Math.max(0, pitchVal);
+    const pitchBackMag = input.pitchBack ? 1 : Math.max(0, -pitchVal);
 
-    // W while grounded engages front-wheel braking (endo / nose manual + speed scrub)
-    if (input.pitchForward && frontGrounded) {
-      Body.setAngularVelocity(frontWheel, getOmega(frontWheel) * 0.91);
+    // W (or strong forward tilt) while grounded engages front-wheel braking (endo / nose manual + speed scrub)
+    if ((input.pitchForward || pitchFwdMag > 0.35) && frontGrounded) {
+      const brakeOmegaMult = 1 - 0.09 * pitchFwdMag;
+      Body.setAngularVelocity(frontWheel, getOmega(frontWheel) * brakeOmegaMult);
       state.isBraking = true;
       const fv = getVel(frame);
       const spd = Math.hypot(fv.x, fv.y);
       if (spd > 1.8) {
+        const velDampX = 1 - 0.007 * pitchFwdMag;
+        const velDampY = 1 - 0.004 * pitchFwdMag;
         for (let i = 0; i < bikeAssembly.length; i++) {
           const b = bikeAssembly[i];
           const bv = getVel(b);
-          Body.setVelocity(b, { x: bv.x * 0.993, y: bv.y * 0.996 });
+          Body.setVelocity(b, { x: bv.x * velDampX, y: bv.y * velDampY });
         }
         if (spd > 3.4 && state.frontSurface === "dirt") {
           state.isSkidding = true;
@@ -600,36 +640,38 @@ export function createBike(world, spawnX, rawSpawnY, character = CHARACTERS[0], 
       }
     }
 
-    if (input.pitchBack) {
+    if (pitchBackMag > 0.05) {
       if (frontGrounded && !rearGrounded) {
         // Feathering S while nose-manualing gently lowers the rear wheel
-        rotateAssemblyAroundPivot(bikeAssembly, frontWheel.position, -0.0032, bikeSpinBodies);
+        rotateAssemblyAroundPivot(bikeAssembly, frontWheel.position, -0.0032 * pitchBackMag, bikeSpinBodies);
       } else {
-        // Manual (S): smooth PD target balance (~30 deg nose-up) so player doesn't loop out easily
+        // Manual (S / back tilt): smooth PD target balance (~30 deg nose-up) so player doesn't loop out easily
         const pivot = rearGrounded ? rearWheel.position : getAssemblyCOM(bikeAssembly);
-        const TARGET_MANUAL = -0.52;
-        const GROUND_MAX_OMEGA = 0.042;
+        const TARGET_MANUAL = -0.52 * pitchBackMag;
+        const GROUND_MAX_OMEGA = 0.042 * pitchBackMag;
         const err = TARGET_MANUAL - pitchRelSlope;
         const desiredOmega = clamp(err * 0.1, -GROUND_MAX_OMEGA, 0.025);
-        const dOmega = clamp((desiredOmega - fw) * 0.18, -0.0045, 0.0045);
+        const maxDelta = 0.0045 * pitchBackMag;
+        const dOmega = clamp((desiredOmega - fw) * 0.18, -maxDelta, maxDelta);
         rotateAssemblyAroundPivot(bikeAssembly, pivot, dOmega, bikeSpinBodies);
 
         if (rearGrounded && !frontGrounded && pitchRelSlope < -0.68) {
           rotateAssemblyAroundPivot(bikeAssembly, pivot, 0.003, bikeSpinBodies);
         }
       }
-    } else if (input.pitchForward) {
+    } else if (pitchFwdMag > 0.05) {
       if (rearGrounded && !frontGrounded) {
         // Feathering W while manualing gently lowers the front wheel
-        rotateAssemblyAroundPivot(bikeAssembly, rearWheel.position, 0.0032, bikeSpinBodies);
+        rotateAssemblyAroundPivot(bikeAssembly, rearWheel.position, 0.0032 * pitchFwdMag, bikeSpinBodies);
       } else {
-        // Nose Manual (W): smooth PD target balance (~27.5 deg nose-down)
+        // Nose Manual (W / forward tilt): smooth PD target balance (~27.5 deg nose-down)
         const pivot = frontGrounded ? frontWheel.position : getAssemblyCOM(bikeAssembly);
-        const TARGET_NOSE = 0.48;
-        const GROUND_MAX_OMEGA = 0.038;
+        const TARGET_NOSE = 0.48 * pitchFwdMag;
+        const GROUND_MAX_OMEGA = 0.038 * pitchFwdMag;
         const err = TARGET_NOSE - pitchRelSlope;
         const desiredOmega = clamp(err * 0.1, -0.025, GROUND_MAX_OMEGA);
-        const dOmega = clamp((desiredOmega - fw) * 0.18, -0.0042, 0.0042);
+        const maxDelta = 0.0042 * pitchFwdMag;
+        const dOmega = clamp((desiredOmega - fw) * 0.18, -maxDelta, maxDelta);
         rotateAssemblyAroundPivot(bikeAssembly, pivot, dOmega, bikeSpinBodies);
 
         if (frontGrounded && !rearGrounded && pitchRelSlope > 0.64) {
@@ -637,7 +679,7 @@ export function createBike(world, spawnX, rawSpawnY, character = CHARACTERS[0], 
         }
       }
     } else if (rearGrounded !== frontGrounded) {
-      // Settle smoothly when neither W nor S is held on one wheel
+      // Settle smoothly when neither pitch key nor tilt is active on one wheel
       const pivot = rearGrounded ? rearWheel.position : frontWheel.position;
       rotateAssemblyAroundPivot(bikeAssembly, pivot, -fw * 0.04, bikeSpinBodies);
     }
@@ -645,20 +687,20 @@ export function createBike(world, spawnX, rawSpawnY, character = CHARACTERS[0], 
 
   // Compute exact rider joint positions in world space (used by renderer + ragdoll transition)
   function computeRidingPose() {
-    const hip = localToWorld(riderTorso, { x: 0, y: 15 });
-    const shoulder = localToWorld(riderTorso, { x: 0, y: -15 });
-    const barGrip = localToWorld(frame, BIKE_DIMS.handlebar);
+    const hip = localToWorld(riderTorso, { x: 0, y: torsoHalfH });
+    const shoulder = localToWorld(riderTorso, { x: 0, y: -torsoHalfH });
+    const barGrip = localToWorld(frame, dims.handlebar);
 
     // Pedals rotate around BB as rear wheel pedals
-    const crankR = 11;
+    const crankR = dims.crankRadius || 11;
     const pAngle = state.pedalAngle;
     const pedalFront = localToWorld(frame, {
-      x: BIKE_DIMS.bb.x + Math.cos(pAngle) * crankR,
-      y: BIKE_DIMS.bb.y + Math.sin(pAngle) * crankR,
+      x: dims.bb.x + Math.cos(pAngle) * crankR,
+      y: dims.bb.y + Math.sin(pAngle) * crankR,
     });
     const pedalBack = localToWorld(frame, {
-      x: BIKE_DIMS.bb.x - Math.cos(pAngle) * crankR,
-      y: BIKE_DIMS.bb.y - Math.sin(pAngle) * crankR,
+      x: dims.bb.x - Math.cos(pAngle) * crankR,
+      y: dims.bb.y - Math.sin(pAngle) * crankR,
     });
 
     const trickId = state.airTrick.trick ? state.airTrick.trick.id : null;
@@ -671,39 +713,62 @@ export function createBike(world, spawnX, rawSpawnY, character = CHARACTERS[0], 
     let elbowBendDir = 1;
     let kneeFrontBend = -1;
     let kneeBackBend = -1;
-    let legL1 = 29;
-    let legL2 = 29;
+    let legL1 = 29 * riderScale;
+    let legL2 = 29 * riderScale;
+    const armL = dims.isHardtail
+      ? 22.5
+      : riderScale >= 1
+      ? 27 * riderScale + 2.5 * (riderScale - 1) * 10
+      : Math.max(26.5, 27 * Math.pow(riderScale, 0.35));
     let showBackArm = false;
 
     if (trickAmt > 0.001) {
       if (trickId === "superman") {
         // Hands stay locked on grips while both legs kick straight out behind the bike!
-        const superFootF = localToWorld(frame, { x: -89, y: -42 });
-        const superFootB = localToWorld(frame, { x: -83, y: -33 });
+        const superFootF = localToWorld(frame, {
+          x: dims.bb.x - 79 * riderScale,
+          y: dims.bb.y - 60 * riderScale,
+        });
+        const superFootB = localToWorld(frame, {
+          x: dims.bb.x - 73 * riderScale,
+          y: dims.bb.y - 51 * riderScale,
+        });
         footFront = lerpPt(pedalFront, superFootF, trickAmt);
         footBack = lerpPt(pedalBack, superFootB, trickAmt);
-        legL1 = lerpVal(29, 31, trickAmt);
-        legL2 = lerpVal(29, 31, trickAmt);
+        legL1 = lerpVal(29 * riderScale, 31 * riderScale, trickAmt);
+        legL2 = lerpVal(29 * riderScale, 31 * riderScale, trickAmt);
         showBackArm = true;
       } else if (trickId === "no-hander") {
         // Feet stay planted on pedals while BOTH arms fly straight back behind the torso!
-        const backHandF = localToWorld(frame, { x: -58, y: -56 });
-        const backHandB = localToWorld(frame, { x: -52, y: -46 });
+        const backHandF = localToWorld(frame, {
+          x: dims.bb.x - 48 * riderScale,
+          y: dims.bb.y - 74 * riderScale,
+        });
+        const backHandB = localToWorld(frame, {
+          x: dims.bb.x - 42 * riderScale,
+          y: dims.bb.y - 64 * riderScale,
+        });
         hand = lerpPt(barGrip, backHandF, trickAmt);
         handBack = lerpPt(barGrip, backHandB, trickAmt);
         elbowBendDir = -1;
         showBackArm = true;
       } else if (trickId === "no-footer") {
         // Hands hold bars while both legs kick off pedals and splay wide front & back!
-        const splayFront = localToWorld(frame, { x: 26, y: 10 });
-        const splayBack = localToWorld(frame, { x: -64, y: 4 });
+        const splayFront = localToWorld(frame, {
+          x: dims.bb.x + 36 * riderScale,
+          y: dims.bb.y - 8 * riderScale,
+        });
+        const splayBack = localToWorld(frame, {
+          x: dims.bb.x - 54 * riderScale,
+          y: dims.bb.y - 14 * riderScale,
+        });
         footFront = lerpPt(pedalFront, splayFront, trickAmt);
         footBack = lerpPt(pedalBack, splayBack, trickAmt);
         kneeBackBend = 1;
       } else if (trickId === "tabletop") {
         // Knees tuck higher over the flattened frame
-        const tuckFront = localToWorld(frame, { x: BIKE_DIMS.bb.x + 12, y: BIKE_DIMS.bb.y - 10 });
-        const tuckBack = localToWorld(frame, { x: BIKE_DIMS.bb.x - 8, y: BIKE_DIMS.bb.y - 8 });
+        const tuckFront = localToWorld(frame, { x: dims.bb.x + 12, y: dims.bb.y - 10 });
+        const tuckBack = localToWorld(frame, { x: dims.bb.x - 8, y: dims.bb.y - 8 });
         footFront = lerpPt(pedalFront, tuckFront, trickAmt);
         footBack = lerpPt(pedalBack, tuckBack, trickAmt);
       }
@@ -712,8 +777,8 @@ export function createBike(world, spawnX, rawSpawnY, character = CHARACTERS[0], 
     // Solve 2-bone IK for legs & arms
     const kneeFront = solve2BoneIK(hip, footFront, legL1, legL2, kneeFrontBend);
     const kneeBack = solve2BoneIK(hip, footBack, legL1, legL2, kneeBackBend);
-    const elbow = solve2BoneIK(shoulder, hand, 27, 27, elbowBendDir);
-    const elbowBack = solve2BoneIK(shoulder, handBack, 27, 27, elbowBendDir);
+    const elbow = solve2BoneIK(shoulder, hand, armL, armL, elbowBendDir);
+    const elbowBack = solve2BoneIK(shoulder, handBack, armL, armL, elbowBendDir);
 
     state.pose = {
       head: { x: riderHead.position.x, y: riderHead.position.y, angle: state.headLookAngle },
@@ -804,8 +869,15 @@ export function createBike(world, spawnX, rawSpawnY, character = CHARACTERS[0], 
     return hitBottom;
   }
 
-  // Enforce smooth angular travel stops on rear swingarm (equal-and-opposite restoring torque)
+  // Enforce smooth angular travel stops on rear swingarm (or rigid lock on hardtail DJ)
   function enforceSwingarmLimits() {
+    if (dims.isHardtail) {
+      Body.setAngle(swingarm, frame.angle);
+      Body.setAngularVelocity(swingarm, getOmega(frame));
+      state.rearTravel = 0;
+      return 0;
+    }
+
     const relAngle = wrapAngle(swingarm.angle - frame.angle);
     let hitBottom = 0;
     const sw = getOmega(swingarm);
@@ -877,9 +949,9 @@ export function createBike(world, spawnX, rawSpawnY, character = CHARACTERS[0], 
     // Re-link neck loosely so head flops hilariously on shoulders
     const floppyNeck = Constraint.create({
       bodyA: riderTorso,
-      pointA: { x: 2, y: -16 },
+      pointA: { x: 2, y: -(torsoHalfH + 1) },
       bodyB: riderHead,
-      pointB: { x: 0, y: 9 },
+      pointB: { x: 0, y: headRadius * 0.78 },
       length: 3,
       stiffness: 0.65,
       damping: 0.08,
@@ -944,13 +1016,13 @@ export function createBike(world, spawnX, rawSpawnY, character = CHARACTERS[0], 
 
     const ragConstraints = [
       floppyNeck,
-      pinJoint(riderTorso, { x: 0, y: -15 }, upperArmF.body, { x: -upperArmF.halfLen, y: 0 }),
+      pinJoint(riderTorso, { x: 0, y: -torsoHalfH }, upperArmF.body, { x: -upperArmF.halfLen, y: 0 }),
       pinJoint(upperArmF.body, { x: upperArmF.halfLen, y: 0 }, foreArmF.body, { x: -foreArmF.halfLen, y: 0 }),
-      pinJoint(riderTorso, { x: 0, y: -15 }, upperArmB.body, { x: -upperArmB.halfLen, y: 0 }),
+      pinJoint(riderTorso, { x: 0, y: -torsoHalfH }, upperArmB.body, { x: -upperArmB.halfLen, y: 0 }),
       pinJoint(upperArmB.body, { x: upperArmB.halfLen, y: 0 }, foreArmB.body, { x: -foreArmB.halfLen, y: 0 }),
-      pinJoint(riderTorso, { x: 0, y: 15 }, thighF.body, { x: -thighF.halfLen, y: 0 }),
+      pinJoint(riderTorso, { x: 0, y: torsoHalfH }, thighF.body, { x: -thighF.halfLen, y: 0 }),
       pinJoint(thighF.body, { x: thighF.halfLen, y: 0 }, shinF.body, { x: -shinF.halfLen, y: 0 }),
-      pinJoint(riderTorso, { x: 0, y: 15 }, thighB.body, { x: -thighB.halfLen, y: 0 }),
+      pinJoint(riderTorso, { x: 0, y: torsoHalfH }, thighB.body, { x: -thighB.halfLen, y: 0 }),
       pinJoint(thighB.body, { x: thighB.halfLen, y: 0 }, shinB.body, { x: -shinB.halfLen, y: 0 }),
     ];
 
@@ -1033,7 +1105,7 @@ export function createBike(world, spawnX, rawSpawnY, character = CHARACTERS[0], 
       slopeAngle > 0.06 &&
       speedX > 1.5 &&
       !input.brake &&
-      !(input.pitchForward && frontGrounded)
+      !((input.pitchForward || (input.tiltPitch || 0) > 0.35) && frontGrounded)
     ) {
       const maxCoast = 16.5 * (phys.pedalMaxSpeedX / 11.2);
       if (speedX < maxCoast) {
@@ -1107,13 +1179,14 @@ export function createBike(world, spawnX, rawSpawnY, character = CHARACTERS[0], 
     }
 
     // 4. Pitch (Separate ground manual sensitivity vs. fast airborne flip sensitivity)
-    const pitchDir = (input.pitchForward ? 1 : 0) - (input.pitchBack ? 1 : 0);
-    state.leanAmount += (pitchDir - state.leanAmount) * 0.14;
+    const keyPitch = (input.pitchForward ? 1 : 0) - (input.pitchBack ? 1 : 0);
+    const pitchVal = keyPitch !== 0 ? keyPitch : clamp(input.tiltPitch || 0, -1, 1);
+    state.leanAmount += (pitchVal - state.leanAmount) * 0.14;
 
     if (airborne) {
-      applyAirPitch(pitchDir);
+      applyAirPitch(pitchVal);
     } else {
-      applyGroundPitch(input, slopeAngle, rearGrounded, frontGrounded);
+      applyGroundPitch(input, pitchVal, slopeAngle, rearGrounded, frontGrounded);
     }
 
     // 5. Instant Buffered + Coyote-Time Bunny Hop (Spacebar) with +25% Lip Boost

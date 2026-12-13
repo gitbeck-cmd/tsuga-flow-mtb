@@ -5,15 +5,15 @@ export const CHARACTERS = [
   {
     id: "bent-creek-dad",
     name: "Neighborhood Dad Tom",
+    shortName: "Tom",
     bikeName: "Trek Slash: Fox Factory Everything",
     tagline: "Steady mid-travel trail dad energy.",
-    quote: "Hurry up! I got to pick up my kids from daycare.",
+    quote: "Hurry up! I got to pick up my kid from daycare.",
     speedLabel: "3/5",
     speedLevel: 3, // 1..5
     steezeLabel: "3/5",
     steezeLevel: 3, // 1..5
     steezeMult: 1.25,
-    unlockRequirement: null,
     physics: {
       airDragMult: 0.65,
       pedalForceMult: 1.18,
@@ -29,6 +29,7 @@ export const CHARACTERS = [
       swingarmMaxAngle: 0.56,
     },
     visuals: {
+      riderScale: 1.12,
       helmetStyle: "open-face",
       helmetColor: "#C68B59",
       jerseyColor: "#3A5A40",
@@ -51,8 +52,65 @@ export const CHARACTERS = [
     },
   },
   {
+    id: "bike-lane-kara",
+    name: "Bike Lane Kara",
+    shortName: "Kara",
+    bikeName: "Skittles: taste the rainbow",
+    tagline: "Urban advocate by day, electric-green trail ripper by dusk.",
+    quote: "Clearing tabletops, then clearing the city council agenda.",
+    speedLabel: "3/5",
+    speedLevel: 3, // 1..5
+    steezeLabel: "3/5",
+    steezeLevel: 3, // 1..5
+    steezeMult: 1.25,
+    physics: {
+      airDragMult: 0.65,
+      pedalForceMult: 1.18,
+      pedalMaxOmega: 0.58,
+      pedalMaxSpeedX: 12.8,
+      coastAssist: 0.0011,
+      airPitchMult: 1.0,
+      trickSpeedMult: 1.0,
+      headAngleRad: 1.1345, // 65 deg classic trail
+      forkRestLen: 44,
+      forkMinLen: 19,
+      forkMaxLen: 46,
+      swingarmMaxAngle: 0.54,
+      dimsOverrides: {
+        headTop: { x: 28, y: -20 },
+        headBottom: { x: 34, y: -5 },
+        handlebar: { x: 33, y: -30 },
+      },
+    },
+    visuals: {
+      riderScale: 0.86,
+      helmetStyle: "open-face",
+      helmetColor: "#E64980",
+      hasPonytail: true,
+      jerseyColor: "#2C3E50",
+      shortsColor: "#4A5568",
+      torsoWidth: 11.4,
+      torsoFillWidth: 6.8,
+      shortsWidth: 4.5,
+      kneePads: false,
+      frameAccent: "#2EE63B",
+      frameWidth: 6.2,
+      stanchionColor: "#C68B59",
+      stanchionHi: "#E3B486",
+      stanchionWidth: 4.4,
+      lowerWidth: 8.8,
+      tireWidth: 4.4,
+      knobLen: 1.7,
+      shockStyle: "air",
+      isEbike: false,
+      isMullet: false,
+      isDirtJumper: false,
+    },
+  },
+  {
     id: "xc-kevin",
     name: "XC Kevin",
+    shortName: "Kevin",
     bikeName: "S-works Epic: 32in wheels, 20.69lbs",
     tagline: "Aero lycra rocket built for Strava KOMs.",
     quote: "STRAVA, OUT OF MY WAY",
@@ -61,11 +119,6 @@ export const CHARACTERS = [
     steezeLabel: "2/5",
     steezeLevel: 2, // 1..5
     steezeMult: 1.0,
-    unlockRequirement: {
-      characterId: "bent-creek-dad",
-      characterName: "Neighborhood Dad Tom",
-      runs: 3,
-    },
     physics: {
       airDragMult: 0.45,
       pedalForceMult: 1.38,
@@ -81,6 +134,7 @@ export const CHARACTERS = [
       swingarmMaxAngle: 0.44,
     },
     visuals: {
+      riderScale: 1.0,
       helmetStyle: "aero",
       helmetColor: "#DCE3E6",
       jerseyColor: "#2F5D7C",
@@ -103,27 +157,127 @@ export const CHARACTERS = [
     },
   },
   {
+    id: "multi-sport-court",
+    name: "Multi-sport Court",
+    shortName: "Court",
+    bikeName: "Stumpjumper: SWAT box contents - chalk & carabiners",
+    tagline: "Bikes, crags, and whitewater—all before noon.",
+    quote: "Is this a rock garden or a V4 boulder problem?",
+    speedLabel: "4/5",
+    speedLevel: 4, // 1..5
+    steezeLabel: "2/5",
+    steezeLevel: 2, // 1..5
+    steezeMult: 1.0,
+    physics: {
+      airDragMult: 0.45,
+      pedalForceMult: 1.38,
+      pedalMaxOmega: 0.68,
+      pedalMaxSpeedX: 14.6,
+      coastAssist: 0.002,
+      airPitchMult: 0.94,
+      trickSpeedMult: 0.92,
+      headAngleRad: 1.1345,
+      forkRestLen: 46,
+      forkMinLen: 19,
+      forkMaxLen: 48,
+      swingarmMaxAngle: 0.56,
+    },
+    visuals: {
+      riderScale: 1.0,
+      helmetStyle: "climbing",
+      helmetColor: "#4A86B8",
+      hasPonytail: true,
+      ponytailColor: "#4A3222",
+      hasClimbingRope: true,
+      hasRaftPaddle: true,
+      hasSwatBox: true,
+      jerseyColor: "#B85D3B",
+      shortsColor: "#3D4F4A",
+      torsoWidth: 12.0,
+      torsoFillWidth: 7.2,
+      shortsWidth: 4.8,
+      kneePads: false,
+      frameAccent: "#4A6D5C",
+      frameWidth: 6.2,
+      stanchionColor: "#C68B59",
+      stanchionHi: "#E3B486",
+      stanchionWidth: 4.6,
+      lowerWidth: 9.2,
+      tireWidth: 4.6,
+      knobLen: 1.8,
+      shockStyle: "air",
+      isEbike: false,
+      isMullet: false,
+      isDirtJumper: false,
+    },
+  },
+  {
+    id: "ebike-steve",
+    name: "eBike Brian",
+    shortName: "Brian",
+    bikeName: "Amflow PX Pro: Jailbroken 60mph",
+    tagline: "Full-power DJI torque & zero trail etiquette.",
+    quote: "Who needs cardio when you got torque?",
+    speedLabel: "5/5",
+    speedLevel: 5, // 1..5
+    steezeLabel: "1/5",
+    steezeLevel: 1, // 1..5
+    steezeMult: 0.75,
+    physics: {
+      airDragMult: 0.28,
+      pedalForceMult: 1.65,
+      pedalMaxOmega: 0.78,
+      pedalMaxSpeedX: 16.5,
+      coastAssist: 0.0028, // Maximum motor-assisted downhill speed
+      airPitchMult: 0.86,
+      trickSpeedMult: 0.84,
+      headAngleRad: 1.1257, // 64.5 deg all-mountain e-MTB
+      forkRestLen: 48,
+      forkMinLen: 19,
+      forkMaxLen: 50,
+      swingarmMaxAngle: 0.58,
+    },
+    visuals: {
+      riderScale: 1.0,
+      helmetStyle: "open-face",
+      helmetColor: "#2B7A78",
+      jerseyColor: "#343A40",
+      shortsColor: "#5C5346",
+      torsoWidth: 13.4,
+      torsoFillWidth: 8.2,
+      shortsWidth: 5.5,
+      kneePads: false,
+      frameAccent: "#2B7A78",
+      frameWidth: 6.8,
+      stanchionColor: "#D1944E",
+      stanchionHi: "#F2C98A",
+      stanchionWidth: 4.9,
+      lowerWidth: 9.8,
+      tireWidth: 5.2,
+      knobLen: 2.2,
+      shockStyle: "air",
+      isEbike: true,
+      isMullet: false,
+    },
+  },
+  {
     id: "endurbro",
     name: "Endurbro Dennis",
+    shortName: "Dennis",
     bikeName: "2016 Santa Cruz Nomad: Clapped",
     tagline: "Slack 170mm sled & maximum steeze.",
     quote: "Don't DuPont Pisgah.",
-    speedLabel: "2/5",
-    speedLevel: 2, // 1..5
+    speedLabel: "1/5",
+    speedLevel: 1, // 1..5
     steezeLabel: "5/5",
     steezeLevel: 5, // 1..5
     steezeMult: 1.75,
-    unlockRequirement: {
-      characterId: "xc-kevin",
-      characterName: "XC Kevin",
-      runs: 3,
-    },
     physics: {
-      airDragMult: 0.85,
-      pedalForceMult: 1.02,
-      pedalMaxOmega: 0.51,
-      pedalMaxSpeedX: 11.4,
-      coastAssist: 0.0003,
+      airDragMult: 1.05,
+      pedalForceMult: 0.88,
+      pedalMaxOmega: 0.45,
+      pedalMaxSpeedX: 10.2,
+      coastAssist: 0.0,
       airPitchMult: 1.12,
       trickSpeedMult: 1.16,
       headAngleRad: 1.0996, // 63 deg slack long-travel enduro
@@ -133,6 +287,7 @@ export const CHARACTERS = [
       swingarmMaxAngle: 0.62,
     },
     visuals: {
+      riderScale: 1.0,
       helmetStyle: "full-face",
       helmetColor: "#3D423E",
       jerseyColor: "#8A5A3B",
@@ -155,55 +310,69 @@ export const CHARACTERS = [
     },
   },
   {
-    id: "ebike-steve",
-    name: "eBike Brian",
-    bikeName: "Amflow PX Pro: Jailbroken 60mph",
-    tagline: "Full-power DJI torque & zero trail etiquette.",
-    quote: "Who needs cardio when you got torque?",
+    id: "grom-greta",
+    name: "Grom Greta",
+    shortName: "Greta",
+    bikeName: "Transition: PBJ",
+    tagline: "Pint-sized dirt-jump prodigy sending the biggest lines.",
+    quote: "Hold my fruit snacks, I'm hitting the big line.",
     speedLabel: "5/5",
     speedLevel: 5, // 1..5
-    steezeLabel: "1/5",
-    steezeLevel: 1, // 1..5
-    steezeMult: 0.75,
-    unlockRequirement: {
-      characterId: "endurbro",
-      characterName: "Endurbro Dennis",
-      runs: 3,
-    },
+    steezeLabel: "5/5",
+    steezeLevel: 5, // 1..5
+    steezeMult: 1.75,
     physics: {
       airDragMult: 0.28,
       pedalForceMult: 1.65,
-      pedalMaxOmega: 0.78,
+      pedalMaxOmega: 0.96, // scaled for compact 21px DJ wheels
       pedalMaxSpeedX: 16.5,
-      coastAssist: 0.0028, // Maximum motor-assisted downhill speed
-      airPitchMult: 0.86,
-      trickSpeedMult: 0.84,
-      headAngleRad: 1.1257, // 64.5 deg all-mountain e-MTB
-      forkRestLen: 48,
-      forkMinLen: 19,
-      forkMaxLen: 50,
-      swingarmMaxAngle: 0.58,
+      coastAssist: 0.0028,
+      airPitchMult: 1.12,
+      trickSpeedMult: 1.16,
+      headAngleRad: 1.2043, // 69 deg snappy dirt-jumper geometry
+      forkRestLen: 35,
+      forkMinLen: 18,
+      forkMaxLen: 37,
+      swingarmMinAngle: -0.02,
+      swingarmMaxAngle: 0.03,
+      isHardtail: true,
+      dimsOverrides: {
+        wheelRadius: 21,
+        bb: { x: -8, y: 15 },
+        seatCollar: { x: -20, y: -9 },
+        saddle: { x: -21, y: -12 },
+        headTop: { x: 24, y: -16 },
+        headBottom: { x: 28, y: -4 },
+        handlebar: { x: 28, y: -25 },
+        crankRadius: 8.5,
+        swingarmLength: 39,
+        swingarmDrop: 12,
+      },
     },
     visuals: {
-      helmetStyle: "open-face",
-      helmetColor: "#2B7A78",
-      jerseyColor: "#343A40",
-      shortsColor: "#5C5346",
-      torsoWidth: 13.4,
-      torsoFillWidth: 8.2,
-      shortsWidth: 5.5,
-      kneePads: false,
-      frameAccent: "#2B7A78",
-      frameWidth: 6.8,
-      stanchionColor: "#D1944E",
+      riderScale: 0.72,
+      helmetStyle: "dj-bucket",
+      helmetColor: "#E09F3E",
+      hasPonytail: true,
+      ponytailColor: "#C78D44",
+      jerseyColor: "#7A3E65",
+      shortsColor: "#333842",
+      torsoWidth: 10.6,
+      torsoFillWidth: 6.4,
+      shortsWidth: 4.4,
+      kneePads: true,
+      frameAccent: "#D9822B",
+      frameWidth: 5.8,
+      stanchionColor: "#C68B59",
       stanchionHi: "#F2C98A",
-      stanchionWidth: 4.9,
-      lowerWidth: 9.8,
-      tireWidth: 5.2,
-      knobLen: 2.2,
-      shockStyle: "air",
-      isEbike: true,
+      stanchionWidth: 4.2,
+      lowerWidth: 8.4,
+      tireWidth: 4.4,
+      knobLen: 1.0,
+      shockStyle: "none",
+      isEbike: false,
       isMullet: false,
+      isDirtJumper: true,
     },
   },
 ];
@@ -246,20 +415,25 @@ export function getAngledBikeBackdropSvg(char) {
   const isXC = char.id === "xc-kevin";
   const isEnduro = char.id === "endurbro";
   const isEbike = Boolean(v.isEbike);
+  const isDJ = Boolean(v.isDirtJumper);
+  const isKara = char.id === "bike-lane-kara";
+  const hasSwat = Boolean(v.hasSwatBox);
 
-  // Wheel sizing (Endurbro has Mullet 29" front / 27.5" rear); planted flush on y=100
-  const rearR = isEnduro ? 17.5 : isXC ? 19.0 : isEbike ? 19.0 : 18.5;
-  const frontR = isEnduro ? 20.5 : isXC ? 19.0 : isEbike ? 19.0 : 18.5;
+  // Wheel sizing (Greta has compact DJ wheels; Endurbro has Mullet 29" front / 27.5" rear); planted flush on y=100
+  const rearR = isDJ ? 14.5 : isEnduro ? 17.5 : isXC || isEbike ? 19.0 : 18.5;
+  const frontR = isDJ ? 14.5 : isEnduro ? 20.5 : isXC || isEbike ? 19.0 : 18.5;
   const rearRx = rearR * 0.88;
   const frontRx = frontR * 0.88;
 
-  const rearCx = 82;
+  const rearCx = isDJ ? 88 : 82;
   const rearCy = 100 - rearR;
-  const frontCx = isXC ? 156 : isEnduro ? 162 : 158;
+  const frontCx = isDJ ? 152 : isXC ? 156 : isEnduro ? 162 : 158;
   const frontCy = 100 - frontR;
 
   // True collinear fork + head tube along exact head angle unit vector u = (-cos(ha), -sin(ha))
-  const ha = isXC
+  const ha = isDJ
+    ? (69 * Math.PI) / 180
+    : isXC
     ? (68 * Math.PI) / 180
     : isEnduro
     ? (63 * Math.PI) / 180
@@ -271,9 +445,9 @@ export function getAngledBikeBackdropSvg(char) {
   const px = -uy; // perpendicular for fork crown & wiper collar
   const py = ux;
 
-  const lowerLen = isXC ? 19 : isEnduro ? 23 : 21;
-  const forkLen = isXC ? 36 : isEnduro ? 43 : isEbike ? 40 : 39;
-  const headTubeLen = isXC ? 9 : 10;
+  const lowerLen = isDJ ? 17 : isXC ? 19 : isEnduro ? 23 : 21;
+  const forkLen = isDJ ? 31 : isXC ? 36 : isEnduro ? 43 : isEbike ? 40 : 39;
+  const headTubeLen = isDJ ? 8 : isXC ? 9 : 10;
 
   const lowerTopX = frontCx + ux * lowerLen;
   const lowerTopY = frontCy + uy * lowerLen;
@@ -284,28 +458,31 @@ export function getAngledBikeBackdropSvg(char) {
   const stemTopX = headTopX + ux * 4.2;
   const stemTopY = headTopY + uy * 4.2;
 
-  // Frame triangle geometry (realistic ~74 deg seat tube & slight BB drop)
-  const bbX = 112;
-  const bbY = 84;
-  const seatTopX = isXC ? 104 : 102;
-  const seatTopY = isXC ? 52 : 53;
+  // Frame triangle geometry (compact low-slung DJ hardtail vs. ~74 deg MTB)
+  const bbX = isDJ ? 115 : 112;
+  const bbY = isDJ ? 87 : 84;
+  const seatTopX = isDJ ? 107 : isXC ? 104 : 102;
+  const seatTopY = isDJ ? 67 : isXC ? 52 : 53;
 
-  // Dropper post collinear with seat tube axis
+  // Dropper post (or slammed DJ post) collinear with seat tube axis
   const stDx = seatTopX - bbX;
   const stDy = seatTopY - bbY;
   const stLen = Math.hypot(stDx, stDy);
-  const saddleX = seatTopX + (stDx / stLen) * 8.5;
-  const saddleY = seatTopY + (stDy / stLen) * 8.5;
+  const postLen = isDJ ? 3.2 : 8.5;
+  const saddleX = seatTopX + (stDx / stLen) * postLen;
+  const saddleY = seatTopY + (stDy / stLen) * postLen;
 
   const lerpPt = (ax, ay, bx, by, t) => ({
     x: ax + (bx - ax) * t,
     y: ay + (by - ay) * t,
   });
 
-  // Rear linkage & shock anchored solidly on BOTH ends (zero floating elements)
+  // Rear triangle & suspension shock (Dirt Jumper is a pure hardtail — straight seatstay, zero shock)
   const rockerPivot = lerpPt(bbX, bbY, seatTopX, seatTopY, 0.68);
   let shockSvg = "";
-  if (isXC) {
+  if (isDJ) {
+    shockSvg = "";
+  } else if (isXC) {
     // S-Works Epic: clean top-tube-mounted inline air shock anchored between rocker & top tube
     const shockFront = lerpPt(seatTopX, seatTopY, headTopX, headTopY, 0.44);
     const shockRear = { x: rockerPivot.x + 2, y: rockerPivot.y - 4 };
@@ -361,6 +538,7 @@ export function getAngledBikeBackdropSvg(char) {
   }
 
   const tireW = isXC ? 2.6 : isEnduro || isEbike ? 3.8 : 3.2;
+  const rearStayTarget = isDJ ? { x: seatTopX, y: seatTopY } : rockerPivot;
 
   // Amflow integrated-battery downtube & mid-drive motor casing
   const ebikeDetail = isEbike
@@ -370,68 +548,94 @@ export function getAngledBikeBackdropSvg(char) {
        <path d="M126 67 L123 71.5 L126.5 71.5 L124 76" fill="none" stroke="${v.stanchionHi}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>`
     : "";
 
+  const swatDetail = hasSwat
+    ? `<line x1="${(bbX + 8).toFixed(1)}" y1="${(bbY - 6).toFixed(1)}" x2="${(headBotX - 10).toFixed(1)}" y2="${(headBotY + 8).toFixed(1)}" stroke="#E6B84D" stroke-width="2.1" stroke-dasharray="4 3" stroke-linecap="round"/>`
+    : "";
+
+  const fullPaintFrame = isKara || isDJ
+    ? `<path d="M${bbX} ${bbY} L${headBotX.toFixed(1)} ${headBotY.toFixed(1)} L${headTopX.toFixed(1)} ${headTopY.toFixed(1)} L${seatTopX} ${seatTopY} Z" fill="none" stroke="${v.frameAccent}" stroke-width="${isKara ? 2.4 : 2.1}" stroke-linejoin="round"/>`
+    : `<line x1="${headTopX.toFixed(1)}" y1="${headTopY.toFixed(1)}" x2="${seatTopX}" y2="${seatTopY}" stroke="${v.frameAccent}" stroke-width="2.1" stroke-linecap="round"/>`;
+
   return `
     <g class="card-bike-backdrop">
       <!-- Angled Rear & Front Wheels (upright 3/4 ellipses flush on ground y=100) -->
       <g transform="translate(${rearCx}, ${rearCy})">
         <ellipse cx="0" cy="0" rx="${rearRx.toFixed(1)}" ry="${rearR.toFixed(1)}" fill="none" stroke="#1E1E1E" stroke-width="${tireW}"/>
-        <ellipse cx="0" cy="0" rx="${(rearRx - 3.2).toFixed(1)}" ry="${(rearR - 3.2).toFixed(1)}" fill="none" stroke="rgba(30,30,30,0.45)" stroke-width="1.1"/>
+        <ellipse cx="0" cy="0" rx="${(rearRx - 3.0).toFixed(1)}" ry="${(rearR - 3.0).toFixed(1)}" fill="none" stroke="rgba(30,30,30,0.45)" stroke-width="1.1"/>
         <line x1="0" y1="${(-rearR + 3).toFixed(1)}" x2="0" y2="${(rearR - 3).toFixed(1)}" stroke="rgba(30,30,30,0.28)" stroke-width="1"/>
         <line x1="${(-rearRx + 3).toFixed(1)}" y1="0" x2="${(rearRx - 3).toFixed(1)}" y2="0" stroke="rgba(30,30,30,0.28)" stroke-width="1"/>
-        <circle cx="0" cy="0" r="3.4" fill="${v.stanchionColor}" stroke="#1E1E1E" stroke-width="1.2"/>
+        <circle cx="0" cy="0" r="${isDJ ? 2.8 : 3.4}" fill="${v.stanchionColor}" stroke="#1E1E1E" stroke-width="1.2"/>
       </g>
       <g transform="translate(${frontCx}, ${frontCy})">
         <ellipse cx="0" cy="0" rx="${frontRx.toFixed(1)}" ry="${frontR.toFixed(1)}" fill="none" stroke="#1E1E1E" stroke-width="${tireW}"/>
-        <ellipse cx="0" cy="0" rx="${(frontRx - 3.2).toFixed(1)}" ry="${(frontR - 3.2).toFixed(1)}" fill="none" stroke="rgba(30,30,30,0.45)" stroke-width="1.1"/>
+        <ellipse cx="0" cy="0" rx="${(frontRx - 3.0).toFixed(1)}" ry="${(frontR - 3.0).toFixed(1)}" fill="none" stroke="rgba(30,30,30,0.45)" stroke-width="1.1"/>
         <line x1="0" y1="${(-frontR + 3).toFixed(1)}" x2="0" y2="${(frontR - 3).toFixed(1)}" stroke="rgba(30,30,30,0.28)" stroke-width="1"/>
         <line x1="${(-frontRx + 3).toFixed(1)}" y1="0" x2="${(frontRx - 3).toFixed(1)}" y2="0" stroke="rgba(30,30,30,0.28)" stroke-width="1"/>
-        <circle cx="0" cy="0" r="3.4" fill="${v.stanchionColor}" stroke="#1E1E1E" stroke-width="1.2"/>
+        <circle cx="0" cy="0" r="${isDJ ? 2.8 : 3.4}" fill="${v.stanchionColor}" stroke="#1E1E1E" stroke-width="1.2"/>
       </g>
 
-      <!-- Rear Swingarm (chainstay + seatstay) & Anchored Suspension Shock -->
-      <path d="M${bbX} ${bbY} L${rearCx} ${rearCy} L${rockerPivot.x.toFixed(1)} ${rockerPivot.y.toFixed(1)}" fill="none" stroke="#1E1E1E" stroke-width="2.7" stroke-linejoin="round" stroke-linecap="round"/>
+      <!-- Rear Triangle / Swingarm (hardtail straight seatstay on DJ, suspension shock otherwise) -->
+      <path d="M${bbX} ${bbY} L${rearCx} ${rearCy} L${rearStayTarget.x.toFixed(1)} ${rearStayTarget.y.toFixed(1)}" fill="none" stroke="#1E1E1E" stroke-width="${isDJ ? 3.2 : 2.7}" stroke-linejoin="round" stroke-linecap="round"/>
+      ${isKara || isDJ ? `<path d="M${bbX} ${bbY} L${rearCx} ${rearCy} L${rearStayTarget.x.toFixed(1)} ${rearStayTarget.y.toFixed(1)}" fill="none" stroke="${v.frameAccent}" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>` : ""}
       ${shockSvg}
 
       <!-- Laser-Straight Collinear Telescoping Front Fork -->
-      <line x1="${headBotX.toFixed(1)}" y1="${headBotY.toFixed(1)}" x2="${lowerTopX.toFixed(1)}" y2="${lowerTopY.toFixed(1)}" stroke="#1E1E1E" stroke-width="${isXC ? 4.4 : 5.4}" stroke-linecap="round"/>
-      <line x1="${headBotX.toFixed(1)}" y1="${headBotY.toFixed(1)}" x2="${lowerTopX.toFixed(1)}" y2="${lowerTopY.toFixed(1)}" stroke="${v.stanchionColor}" stroke-width="${isXC ? 2.5 : 3.2}" stroke-linecap="round"/>
-      <line x1="${lowerTopX.toFixed(1)}" y1="${lowerTopY.toFixed(1)}" x2="${frontCx}" y2="${frontCy}" stroke="#1E1E1E" stroke-width="${isXC ? 4.2 : 5.5}" stroke-linecap="round"/>
+      <line x1="${headBotX.toFixed(1)}" y1="${headBotY.toFixed(1)}" x2="${lowerTopX.toFixed(1)}" y2="${lowerTopY.toFixed(1)}" stroke="#1E1E1E" stroke-width="${isXC || isDJ ? 4.4 : 5.4}" stroke-linecap="round"/>
+      <line x1="${headBotX.toFixed(1)}" y1="${headBotY.toFixed(1)}" x2="${lowerTopX.toFixed(1)}" y2="${lowerTopY.toFixed(1)}" stroke="${v.stanchionColor}" stroke-width="${isXC || isDJ ? 2.5 : 3.2}" stroke-linecap="round"/>
+      <line x1="${lowerTopX.toFixed(1)}" y1="${lowerTopY.toFixed(1)}" x2="${frontCx}" y2="${frontCy}" stroke="#1E1E1E" stroke-width="${isXC || isDJ ? 4.2 : 5.5}" stroke-linecap="round"/>
       <line x1="${(lowerTopX - px * 3.6).toFixed(1)}" y1="${(lowerTopY - py * 3.6).toFixed(1)}" x2="${(lowerTopX + px * 3.6).toFixed(1)}" y2="${(lowerTopY + py * 3.6).toFixed(1)}" stroke="#1E1E1E" stroke-width="2.1" stroke-linecap="round"/>
       <line x1="${(headBotX - px * 3.4).toFixed(1)}" y1="${(headBotY - py * 3.4).toFixed(1)}" x2="${(headBotX + px * 3.4).toFixed(1)}" y2="${(headBotY + py * 3.4).toFixed(1)}" stroke="#1E1E1E" stroke-width="2.6" stroke-linecap="round"/>
 
       <!-- Main Frame Triangle -->
       ${ebikeDetail}
-      <path d="M${bbX} ${bbY} L${headBotX.toFixed(1)} ${headBotY.toFixed(1)} L${headTopX.toFixed(1)} ${headTopY.toFixed(1)} L${seatTopX} ${seatTopY} Z" fill="none" stroke="#1E1E1E" stroke-width="${isXC ? 3.1 : isEnduro ? 4.5 : 3.8}" stroke-linejoin="round"/>
-      <line x1="${headTopX.toFixed(1)}" y1="${headTopY.toFixed(1)}" x2="${seatTopX}" y2="${seatTopY}" stroke="${v.frameAccent}" stroke-width="2.1" stroke-linecap="round"/>
+      <path d="M${bbX} ${bbY} L${headBotX.toFixed(1)} ${headBotY.toFixed(1)} L${headTopX.toFixed(1)} ${headTopY.toFixed(1)} L${seatTopX} ${seatTopY} Z" fill="none" stroke="#1E1E1E" stroke-width="${isXC ? 3.1 : isEnduro ? 4.5 : isKara ? 4.4 : 3.8}" stroke-linejoin="round"/>
+      ${fullPaintFrame}
+      ${swatDetail}
 
       <!-- Dropper Post, Saddle & Stem/Handlebar -->
       <line x1="${seatTopX}" y1="${seatTopY}" x2="${saddleX.toFixed(1)}" y2="${saddleY.toFixed(1)}" stroke="#1E1E1E" stroke-width="2.5" stroke-linecap="round"/>
-      <line x1="${(saddleX - 6.5).toFixed(1)}" y1="${saddleY.toFixed(1)}" x2="${(saddleX + 6.5).toFixed(1)}" y2="${(saddleY - 0.8).toFixed(1)}" stroke="#1E1E1E" stroke-width="3.2" stroke-linecap="round"/>
+      <line x1="${(saddleX - (isDJ ? 5.5 : 6.5)).toFixed(1)}" y1="${saddleY.toFixed(1)}" x2="${(saddleX + (isDJ ? 5.5 : 6.5)).toFixed(1)}" y2="${(saddleY - 0.8).toFixed(1)}" stroke="#1E1E1E" stroke-width="3.2" stroke-linecap="round"/>
       <line x1="${headTopX.toFixed(1)}" y1="${headTopY.toFixed(1)}" x2="${stemTopX.toFixed(1)}" y2="${stemTopY.toFixed(1)}" stroke="#1E1E1E" stroke-width="2.5" stroke-linecap="round"/>
       <path d="M${(stemTopX - 7).toFixed(1)} ${(stemTopY - 2.5).toFixed(1)} Q${stemTopX.toFixed(1)} ${stemTopY.toFixed(1)} ${(stemTopX + 10).toFixed(1)} ${(stemTopY + 1.5).toFixed(1)}" fill="none" stroke="#1E1E1E" stroke-width="2.7" stroke-linecap="round"/>
     </g>
   `;
 }
 
-// Hand-drawn animated fighting-game style character portrait + angled bike backdrop (for Main Menu cards)
-export function getCharacterPreviewSvg(char) {
+// Hand-drawn animated fighting-game style character portrait + angled bike backdrop
+export function getCharacterPreviewSvg(
+  char,
+  { showGroundLine = true, displayWidth = 184, displayHeight = 114 } = {}
+) {
   const v = char.visuals;
   const isXC = char.id === "xc-kevin";
   const isEnduro = char.id === "endurbro";
   const isEbike = char.id === "ebike-steve";
+  const isKara = char.id === "bike-lane-kara";
+  const isCourt = char.id === "multi-sport-court";
+  const isGreta = char.id === "grom-greta";
   const fighterCls = isXC
     ? "fighter-xc"
     : isEnduro
     ? "fighter-enduro"
     : isEbike
     ? "fighter-ebike"
+    : isKara
+    ? "fighter-kara"
+    : isCourt
+    ? "fighter-court"
+    : isGreta
+    ? "fighter-greta"
     : "fighter-dad";
+
+  const scaleX = isGreta ? 0.74 : isKara ? 0.87 : char.id === "bent-creek-dad" ? 1.04 : 1.0;
+  const scaleY = isGreta ? 0.72 : isKara ? 0.86 : char.id === "bent-creek-dad" ? 1.11 : 1.0;
 
   let headSvg = "";
   let torsoSvg = "";
   let legsSvg = "";
   let backArmSvg = "";
   let frontArmSvg = "";
+  let backGearSvg = "";
 
   // Fighter anchored consistently around center x=56, ground y=102 inside viewBox 0 0 184 114
   if (isXC) {
@@ -563,8 +767,149 @@ export function getCharacterPreviewSvg(char) {
         <circle cx="56" cy="57" r="3.5" fill="#F7F5EE" stroke="#1E1E1E" stroke-width="1.8"/>
       </g>
     `;
+  } else if (isKara) {
+    // Bike Lane Kara: crisp trail stance, ponytail out back of open-face helmet, electric-green chest stripe
+    headSvg = `
+      <g class="fighter-head">
+        <path d="M47 30 Q39 33 38 41 Q43 39 48 34 Z" fill="#5A3825" stroke="#1E1E1E" stroke-width="1.6" stroke-linejoin="round"/>
+        <line x1="56" y1="42" x2="56" y2="36" stroke="#1E1E1E" stroke-width="4.1" stroke-linecap="round"/>
+        <circle cx="57" cy="29" r="8.3" fill="#F7F5EE" stroke="#1E1E1E" stroke-width="2.1"/>
+        <rect x="57" y="26" width="7.2" height="3.1" rx="0.8" fill="#1E1E1E"/>
+        <path d="M58 33 Q61.5 34.6 64 32.5" fill="none" stroke="#1E1E1E" stroke-width="1.4" stroke-linecap="round"/>
+        <path d="M47.5 27 A9.0 9.0 0 0 1 66 25 Z" fill="${v.helmetColor}" stroke="#1E1E1E" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M62 23 L72 24.8 L64.5 26.8 Z" fill="#1E1E1E"/>
+      </g>
+    `;
+    legsSvg = `
+      <g class="fighter-legs">
+        <path d="M59 67 L66 82 L68 99" fill="none" stroke="#1E1E1E" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M59 67 L64 78" fill="none" stroke="${v.shortsColor}" stroke-width="6.6" stroke-linecap="round"/>
+        <path d="M65 98.5 L75 98.5 L74 102 L64 102 Z" fill="#1E1E1E"/>
+        <path d="M51 67 L44 82 L43 99" fill="none" stroke="#1E1E1E" stroke-width="5.4" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M51 67 L46 78" fill="none" stroke="${v.shortsColor}" stroke-width="6.8" stroke-linecap="round"/>
+        <path d="M40 98.5 L50 98.5 L49 102 L39 102 Z" fill="#1E1E1E"/>
+      </g>
+    `;
+    backArmSvg = `
+      <g class="fighter-arm-back">
+        <path d="M61 45 L71 52 L75 43" fill="none" stroke="#1E1E1E" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M61 45 L66 49" fill="none" stroke="${v.jerseyColor}" stroke-width="5.2" stroke-linecap="round"/>
+        <circle cx="75.5" cy="42.5" r="3.2" fill="#F7F5EE" stroke="#1E1E1E" stroke-width="1.8"/>
+      </g>
+    `;
+    torsoSvg = `
+      <path d="M48.5 43 L63.5 43 L61.5 68 L50.5 68 Z" fill="${v.jerseyColor}" stroke="#1E1E1E" stroke-width="2.1" stroke-linejoin="round"/>
+      <line x1="51" y1="53" x2="61" y2="53" stroke="${v.frameAccent}" stroke-width="2.2" stroke-linecap="round"/>
+      <path d="M50 63.5 L62 63.5 L62 68.5 L50 68.5 Z" fill="${v.shortsColor}" stroke="#1E1E1E" stroke-width="1.8"/>
+    `;
+    frontArmSvg = `
+      <g class="fighter-arm-front">
+        <path d="M49 46 L42 56 L55 55" fill="none" stroke="#1E1E1E" stroke-width="4.6" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M49 46 L45 51.5" fill="none" stroke="${v.jerseyColor}" stroke-width="5.4" stroke-linecap="round"/>
+        <circle cx="56" cy="55" r="3.4" fill="#F7F5EE" stroke="#1E1E1E" stroke-width="1.8"/>
+      </g>
+    `;
+  } else if (isCourt) {
+    // Multi-sport Court: climbing helmet + headlamp clips, diagonal raft paddle strapped behind back, coiled climbing rope across torso
+    headSvg = `
+      <g class="fighter-head">
+        <path d="M47 30 Q39 33 38 41 Q43 39 48 34 Z" fill="${v.ponytailColor || "#4A3222"}" stroke="#1E1E1E" stroke-width="1.6" stroke-linejoin="round"/>
+        <line x1="56" y1="42" x2="56" y2="36" stroke="#1E1E1E" stroke-width="4.3" stroke-linecap="round"/>
+        <circle cx="57" cy="29" r="8.5" fill="#F7F5EE" stroke="#1E1E1E" stroke-width="2.1"/>
+        <rect x="57" y="26.2" width="6.8" height="3.0" rx="0.8" fill="#1E1E1E"/>
+        <path d="M58 33 Q61.5 34.5 64 32.6" fill="none" stroke="#1E1E1E" stroke-width="1.4" stroke-linecap="round"/>
+        <path d="M47 28 A9.4 9.6 0 0 1 66.5 26.5 L65 28.5 L48 28.5 Z" fill="${v.helmetColor}" stroke="#1E1E1E" stroke-width="2" stroke-linejoin="round"/>
+        <line x1="52" y1="22.5" x2="54" y2="25.5" stroke="#1E1E1E" stroke-width="1.4" stroke-linecap="round"/>
+        <line x1="57" y1="22" x2="59" y2="25.2" stroke="#1E1E1E" stroke-width="1.4" stroke-linecap="round"/>
+        <circle cx="65.5" cy="25.2" r="1.5" fill="#F4D35E" stroke="#1E1E1E" stroke-width="1"/>
+        <path d="M51 28.5 L55 36.8 L60 36.5" fill="none" stroke="#1E1E1E" stroke-width="1.3" stroke-linejoin="round"/>
+      </g>
+    `;
+    backGearSvg = `
+      <g>
+        <path d="M45 39 L40 24 L47 21 L52 36 Z" fill="#E07A22" stroke="#1E1E1E" stroke-width="1.7" stroke-linejoin="round"/>
+        <line x1="48" y1="36" x2="64" y2="75" stroke="#1E1E1E" stroke-width="2.8" stroke-linecap="round"/>
+        <line x1="61" y1="76" x2="67" y2="74" stroke="#E07A22" stroke-width="3.0" stroke-linecap="round"/>
+      </g>
+    `;
+    legsSvg = `
+      <g class="fighter-legs">
+        <path d="M60 67 L67 82 L69 99" fill="none" stroke="#1E1E1E" stroke-width="5.4" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M60 67 L65 78" fill="none" stroke="${v.shortsColor}" stroke-width="7.0" stroke-linecap="round"/>
+        <path d="M66 98.5 L76 98.5 L75 102 L65 102 Z" fill="#1E1E1E"/>
+        <path d="M51 67 L44 82 L43 99" fill="none" stroke="#1E1E1E" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M51 67 L46 78" fill="none" stroke="${v.shortsColor}" stroke-width="7.2" stroke-linecap="round"/>
+        <path d="M40 98.5 L50 98.5 L49 102 L39 102 Z" fill="#1E1E1E"/>
+      </g>
+    `;
+    backArmSvg = `
+      <g class="fighter-arm-back">
+        <path d="M61 45 L70 53 L75 44" fill="none" stroke="#1E1E1E" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M61 45 L66 49" fill="none" stroke="${v.jerseyColor}" stroke-width="5.3" stroke-linecap="round"/>
+        <circle cx="75.5" cy="43.5" r="3.2" fill="#F7F5EE" stroke="#1E1E1E" stroke-width="1.8"/>
+      </g>
+    `;
+    torsoSvg = `
+      <path d="M48 43 L64 43 L62 68 L50 68 Z" fill="${v.jerseyColor}" stroke="#1E1E1E" stroke-width="2.1" stroke-linejoin="round"/>
+      <path d="M49.5 63.5 L62.5 63.5 L62.5 68.5 L49.5 68.5 Z" fill="${v.shortsColor}" stroke="#1E1E1E" stroke-width="1.8"/>
+      <ellipse cx="56" cy="54" rx="10.2" ry="3.3" transform="rotate(-38 56 54)" fill="none" stroke="#1E1E1E" stroke-width="4.4"/>
+      <ellipse cx="56" cy="54" rx="10.2" ry="3.3" transform="rotate(-38 56 54)" fill="none" stroke="#E8B84B" stroke-width="2.4"/>
+      <ellipse cx="56" cy="54" rx="7.6" ry="2.2" transform="rotate(-38 56 54)" fill="none" stroke="#D95D39" stroke-width="1.4"/>
+    `;
+    frontArmSvg = `
+      <g class="fighter-arm-front">
+        <path d="M49 46 L42 56 L54 55" fill="none" stroke="#1E1E1E" stroke-width="4.7" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M49 46 L45 51.5" fill="none" stroke="${v.jerseyColor}" stroke-width="5.5" stroke-linecap="round"/>
+        <circle cx="55" cy="55" r="3.4" fill="#F7F5EE" stroke="#1E1E1E" stroke-width="1.8"/>
+      </g>
+    `;
+  } else if (isGreta) {
+    // Grom Greta: smallest grom shredder, rounded skate/DJ bucket helmet, big grin, hoodie & knee pads
+    headSvg = `
+      <g class="fighter-head">
+        <path d="M46 31 Q37 33 36 42 Q42 40 47 34 Z" fill="${v.ponytailColor || "#C78D44"}" stroke="#1E1E1E" stroke-width="1.6" stroke-linejoin="round"/>
+        <line x1="56" y1="42" x2="56" y2="36" stroke="#1E1E1E" stroke-width="4.2" stroke-linecap="round"/>
+        <circle cx="57" cy="28.5" r="9.0" fill="#F7F5EE" stroke="#1E1E1E" stroke-width="2.1"/>
+        <rect x="57" y="25.8" width="7.2" height="3.1" rx="0.8" fill="#1E1E1E"/>
+        <path d="M57 32.5 Q61 36 65 32" fill="none" stroke="#1E1E1E" stroke-width="1.6" stroke-linecap="round"/>
+        <path d="M46 29 A10.5 10.2 0 0 1 67 26.5 L65.5 29 L48 31.5 Z" fill="${v.helmetColor}" stroke="#1E1E1E" stroke-width="2.1" stroke-linejoin="round"/>
+        <circle cx="53" cy="23" r="1.1" fill="#1E1E1E"/>
+        <circle cx="57" cy="22.5" r="1.1" fill="#1E1E1E"/>
+      </g>
+    `;
+    legsSvg = `
+      <g class="fighter-legs">
+        <path d="M60 67 L67 82 L69 99" fill="none" stroke="#1E1E1E" stroke-width="5.4" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M60 67 L65 78" fill="none" stroke="${v.shortsColor}" stroke-width="6.8" stroke-linecap="round"/>
+        <circle cx="67" cy="82" r="3.2" fill="#1E1E1E"/>
+        <path d="M66 98.5 L76 98.5 L75 102 L65 102 Z" fill="#1E1E1E"/>
+        <path d="M51 67 L44 82 L43 99" fill="none" stroke="#1E1E1E" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M51 67 L46 78" fill="none" stroke="${v.shortsColor}" stroke-width="7.0" stroke-linecap="round"/>
+        <circle cx="44" cy="82" r="3.2" fill="#1E1E1E"/>
+        <path d="M40 98.5 L50 98.5 L49 102 L39 102 Z" fill="#1E1E1E"/>
+      </g>
+    `;
+    backArmSvg = `
+      <g class="fighter-arm-back">
+        <path d="M61 45 L72 48 L76 38" fill="none" stroke="#1E1E1E" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M61 45 L68 47" fill="none" stroke="${v.jerseyColor}" stroke-width="5.2" stroke-linecap="round"/>
+        <circle cx="76.5" cy="37.5" r="3.2" fill="#F7F5EE" stroke="#1E1E1E" stroke-width="1.8"/>
+      </g>
+    `;
+    torsoSvg = `
+      <path d="M48 43 L64 43 L62 68 L50 68 Z" fill="${v.jerseyColor}" stroke="#1E1E1E" stroke-width="2.1" stroke-linejoin="round"/>
+      <rect x="52" y="55" width="8" height="7" rx="2" fill="rgba(255,255,255,0.16)" stroke="#1E1E1E" stroke-width="1.2"/>
+      <path d="M49.5 63.5 L62.5 63.5 L62.5 68.5 L49.5 68.5 Z" fill="${v.shortsColor}" stroke="#1E1E1E" stroke-width="1.8"/>
+    `;
+    frontArmSvg = `
+      <g class="fighter-arm-front">
+        <path d="M49 46 L42 55 L54 53" fill="none" stroke="#1E1E1E" stroke-width="4.6" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M49 46 L45 51" fill="none" stroke="${v.jerseyColor}" stroke-width="5.4" stroke-linecap="round"/>
+        <circle cx="55" cy="52.5" r="3.3" fill="#F7F5EE" stroke="#1E1E1E" stroke-width="1.8"/>
+      </g>
+    `;
   } else {
-    // Bent Creek Dad: relaxed athletic trail stance, open-face bronze helmet + brim, shades, smirk, hip-pack strap
+    // Neighborhood Dad Tom: taller athletic trail stance, open-face bronze helmet + brim, shades, smirk, hip-pack strap
     headSvg = `
       <g class="fighter-head">
         <line x1="56" y1="42" x2="56" y2="36" stroke="#1E1E1E" stroke-width="4.4" stroke-linecap="round"/>
@@ -606,18 +951,30 @@ export function getCharacterPreviewSvg(char) {
     `;
   }
 
+  const scaleAttr =
+    scaleX !== 1 || scaleY !== 1
+      ? ` transform="translate(56, 102) scale(${scaleX}, ${scaleY}) translate(-56, -102)"`
+      : "";
+
+  const groundLineSvg = showGroundLine
+    ? `<line x1="12" y1="102" x2="174" y2="102" stroke="rgba(30,30,30,0.28)" stroke-width="1.8" stroke-dasharray="5 3" stroke-linecap="round"/>`
+    : "";
+
   return `
-    <svg class="char-preview-svg fighter-svg ${fighterCls}" viewBox="0 0 184 114" width="184" height="114" aria-hidden="true">
-      <line x1="12" y1="102" x2="174" y2="102" stroke="rgba(30,30,30,0.28)" stroke-width="1.8" stroke-dasharray="5 3" stroke-linecap="round"/>
+    <svg class="char-preview-svg fighter-svg ${fighterCls}" viewBox="0 0 184 114" width="${displayWidth}" height="${displayHeight}" shape-rendering="geometricPrecision" aria-hidden="true">
+      ${groundLineSvg}
       ${getAngledBikeBackdropSvg(char)}
-      <ellipse class="fighter-shadow" cx="56" cy="102" rx="22" ry="3.8" fill="rgba(30,30,30,0.18)"/>
+      <ellipse class="fighter-shadow" cx="56" cy="102" rx="${(22 * scaleX).toFixed(1)}" ry="3.8" fill="rgba(30,30,30,0.18)"/>
       <g class="fighter-rig">
-        ${legsSvg}
-        <g class="fighter-torso">
-          ${backArmSvg}
-          ${torsoSvg}
-          ${headSvg}
-          ${frontArmSvg}
+        <g class="fighter-scale"${scaleAttr}>
+          ${legsSvg}
+          <g class="fighter-torso">
+            ${backGearSvg}
+            ${backArmSvg}
+            ${torsoSvg}
+            ${headSvg}
+            ${frontArmSvg}
+          </g>
         </g>
       </g>
     </svg>

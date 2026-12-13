@@ -41,10 +41,23 @@ export function createAudioEngine() {
     return buffer;
   }
 
+  function unlockIosAudio(audioCtx) {
+    try {
+      const silentBuf = audioCtx.createBuffer(1, 1, 22050);
+      const src = audioCtx.createBufferSource();
+      src.buffer = silentBuf;
+      src.connect(audioCtx.destination);
+      src.start(0);
+    } catch {
+      // Ignore if context is not yet ready for buffer playback
+    }
+  }
+
   function init() {
     if (initialized) {
       if (ctx && ctx.state === "suspended") {
         ctx.resume().catch(() => {});
+        unlockIosAudio(ctx);
       }
       return true;
     }
@@ -54,6 +67,10 @@ export function createAudioEngine() {
 
     try {
       ctx = new AudioCtx();
+      if (ctx.state === "suspended") {
+        ctx.resume().catch(() => {});
+      }
+      unlockIosAudio(ctx);
       masterGain = ctx.createGain();
       masterGain.gain.value = muted ? 0 : 0.75;
       masterGain.connect(ctx.destination);

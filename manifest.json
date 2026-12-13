@@ -1,0 +1,9 @@
+{
+  "name": "Tsuga Flow MTB",
+  "short_name": "Tsuga Flow",
+  "display": "standalone",
+  "orientation": "landscape",
+  "start_url": "./",
+  "background_color": "#EAE5D7",
+  "theme_color": "#3A5A40"
+}

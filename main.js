@@ -15,11 +15,8 @@ import {
 import {
   loadProgress,
   saveProgress,
-  isCharacterUnlocked,
-  getUnlockProgressInfo,
   recordCompletedRun,
   setUsername,
-  setUnlockAllDev,
   resetAllProgress,
   getScorecardUnlockNote,
   fetchGlobalLeaderboards,
@@ -57,7 +54,6 @@ function formatTime(sec) {
 const canvas = document.getElementById("game-canvas");
 const elHudTop = document.getElementById("hud-top");
 const elHudControls = document.getElementById("hud-controls");
-const elHudProgress = document.getElementById("hud-progress");
 const elHudTrailName = document.getElementById("hud-trail-name");
 const elSection = document.getElementById("section-label");
 const elHudRiderName = document.getElementById("hud-rider-name");
@@ -71,9 +67,6 @@ const elTrickConfirm = document.getElementById("trick-confirm-popup");
 const elTrickConfirmLevel = document.getElementById("trick-confirm-level");
 const elTrickConfirmName = document.getElementById("trick-confirm-name");
 const elTrickConfirmPts = document.getElementById("trick-confirm-pts");
-const elProgressFill = document.getElementById("progress-fill");
-const elProgressDot = document.getElementById("progress-dot");
-const elProgressPct = document.getElementById("progress-pct");
 
 const elMenuOverlay = document.getElementById("main-menu-overlay");
 const elUsernameOverlay = document.getElementById("username-overlay");
@@ -93,10 +86,21 @@ const elKbDetailDesc = document.getElementById("kb-detail-desc");
 const elLbStatusPill = document.getElementById("lb-status-pill");
 const btnLbRefresh = document.getElementById("btn-lb-refresh");
 const elLeaderboardSections = document.getElementById("leaderboard-sections");
-const elRiderCards = document.getElementById("rider-cards");
+const elGameStepRider = document.getElementById("game-step-rider");
+const elGameStepTrail = document.getElementById("game-step-trail");
+const elTurntableStage = document.getElementById("turntable-stage");
+const elTurntableRiders = document.getElementById("turntable-riders");
+const elTurntableDots = document.getElementById("turntable-dots");
+const elTurntableCounter = document.getElementById("turntable-counter");
+const btnTurntablePrev = document.getElementById("btn-turntable-prev");
+const btnTurntableNext = document.getElementById("btn-turntable-next");
+const elRiderSpecContent = document.getElementById("rider-spec-content");
+const btnToTrails = document.getElementById("btn-to-trails");
+const btnBackToRiders = document.getElementById("btn-back-to-riders");
+const elSelectedRiderPreview = document.getElementById("selected-rider-preview");
+const elSelectedRiderInfo = document.getElementById("selected-rider-info");
 const elTrackCards = document.getElementById("track-cards");
 const btnDropIn = document.getElementById("btn-drop-in");
-const btnDevUnlock = document.getElementById("btn-dev-unlock");
 const btnDevReset = document.getElementById("btn-dev-reset");
 
 const elCrashOverlay = document.getElementById("crash-overlay");
@@ -123,17 +127,58 @@ const btnCrashRestart = document.getElementById("btn-crash-restart");
 const btnCrashMenu = document.getElementById("btn-crash-menu");
 const btnPlayAgain = document.getElementById("btn-play-again");
 const btnFinishMenu = document.getElementById("btn-finish-menu");
+const btnFullscreenMenu = document.getElementById("btn-fullscreen-menu");
+const btnFullscreenHud = document.getElementById("btn-fullscreen-hud");
+const elMobileControls = document.getElementById("mobile-controls");
+const btnTouchBrake = document.getElementById("btn-touch-brake");
+const btnTouchHop = document.getElementById("btn-touch-hop");
+const btnTouchTrick = document.getElementById("btn-touch-trick");
+const btnTouchPedal = document.getElementById("btn-touch-pedal");
 
 const renderer = createRenderer(canvas);
 const audio = createAudioEngine();
+
+// Mobile Touch Device & Orientation Detection (desktop remains untouched)
+const coarseMql = typeof window.matchMedia === "function" ? window.matchMedia("(pointer: coarse)") : null;
+const fineMql = typeof window.matchMedia === "function" ? window.matchMedia("(pointer: fine)") : null;
+function detectTouchDevice() {
+  if (coarseMql && coarseMql.matches) return true;
+  if (navigator.maxTouchPoints > 0 && (!fineMql || !fineMql.matches)) return true;
+  return false;
+}
+let isTouchDevice = detectTouchDevice();
+document.documentElement.classList.toggle("is-touch-device", isTouchDevice);
+
+function isPortraitOrientation() {
+  if (typeof window.matchMedia === "function" && window.matchMedia("(orientation: portrait)").matches) {
+    return true;
+  }
+  return window.innerHeight > window.innerWidth;
+}
+
+if (isTouchDevice) {
+  const riderHintEl = elGameStepRider ? elGameStepRider.querySelector(".section-sub") : null;
+  if (riderHintEl) {
+    riderHintEl.textContent = "Swipe or tap arrows to spin the trailhead lineup";
+  }
+}
 
 // Progression & Active Rider / Track Selection
 let progress = loadProgress();
 let activeCharacter = getCharacterById(progress.selectedCharacterId);
 let activeTrack = getTrackById(progress.selectedTrackId);
 
-// Keyboard Input State
+// Unified Keyboard + Multi-Touch + Tilt Input State
 const input = {
+  pedal: false,
+  brake: false,
+  hop: false,
+  pitchForward: false,
+  pitchBack: false,
+  trick: false,
+  tiltPitch: 0,
+};
+const keyInput = {
   pedal: false,
   brake: false,
   hop: false,
@@ -142,6 +187,38 @@ const input = {
   trick: false,
 };
 const trickKeys = { KeyQ: false, KeyE: false };
+const touchPointers = {
+  pedal: new Set(),
+  brake: new Set(),
+  hop: new Set(),
+  trick: new Set(),
+};
+let tiltPitchSmoothed = 0;
+
+function syncInput() {
+  input.pedal = keyInput.pedal || touchPointers.pedal.size > 0;
+  input.brake = keyInput.brake || touchPointers.brake.size > 0;
+  input.hop = keyInput.hop || touchPointers.hop.size > 0;
+  input.pitchForward = keyInput.pitchForward;
+  input.pitchBack = keyInput.pitchBack;
+  input.trick = keyInput.trick || touchPointers.trick.size > 0;
+  input.tiltPitch = isTouchDevice ? tiltPitchSmoothed : 0;
+}
+
+function clearAllInputs() {
+  for (const k of Object.keys(keyInput)) keyInput[k] = false;
+  trickKeys.KeyQ = false;
+  trickKeys.KeyE = false;
+  for (const set of Object.values(touchPointers)) set.clear();
+  tiltPitchSmoothed = 0;
+  if (elMobileControls) {
+    const btns = elMobileControls.querySelectorAll(".mobile-btn.is-pressed");
+    for (let i = 0; i < btns.length; i++) {
+      btns[i].classList.remove("is-pressed");
+    }
+  }
+  syncInput();
+}
 
 function updateAudioIcon() {
   const isMuted = audio.isMuted();
@@ -729,9 +806,10 @@ function updateTricks(dt, slopeAngle = 0) {
         trickState.pendingTricks.push({ name: "BIG AIR", points: 200 });
       }
 
-      // Spawn dust puff on landing
-      spawnLandingDust(st.rearWheel.position.x, st.rearWheel.position.y + 22, airDuration);
-      spawnLandingDust(st.frontWheel.position.x, st.frontWheel.position.y + 22, airDuration);
+      // Spawn dust puff cleanly under wheel contact regardless of wheel size
+      const dustY = (st.dims ? st.dims.wheelRadius : 26) - 4;
+      spawnLandingDust(st.rearWheel.position.x, st.rearWheel.position.y + dustY, airDuration);
+      spawnLandingDust(st.frontWheel.position.x, st.frontWheel.position.y + dustY, airDuration);
     }
 
     if (trickState.pendingTricks.length > 0) {
@@ -834,7 +912,9 @@ function updateLiveTrickBanner() {
     liveText =
       at.phase === "recovering"
         ? `${tierLabel} ${at.trick.label} +${at.currentScore} · RECOVERING!`
-        : `${tierLabel} ${at.trick.label} +${at.currentScore} · RELEASE [Q/E] TO LAND`;
+        : `${tierLabel} ${at.trick.label} +${at.currentScore} · ${
+            isTouchDevice ? "RELEASE TRICK TO LAND" : "RELEASE [Q/E] TO LAND"
+          }`;
   } else {
     const bermHud = getApproachingBermHud();
     if (bermHud) {
@@ -1004,91 +1084,266 @@ function renderLeaderboard() {
   }
 }
 
-function renderMainMenu() {
-  if (!isCharacterUnlocked(progress, activeCharacter.id)) {
-    activeCharacter = getCharacterById(CHARACTERS[0].id);
-    progress.selectedCharacterId = activeCharacter.id;
+let gameMenuStep = "rider"; // "rider" (Step 1) | "trail" (Step 2)
+
+const TURNTABLE_STEP = (Math.PI * 2) / CHARACTERS.length;
+const TURNTABLE_ANIM_MS = 400;
+let turntableTargetStep = 0;
+let turntableCurrentAngle = 0;
+let turntableAnimStartAngle = 0;
+let turntableAnimTargetAngle = 0;
+let turntableAnimStartTime = 0;
+let turntableAnimating = false;
+let turntableLayoutDirty = true;
+let turntablePreviewSyncPending = false;
+let turntableSlotEls = [];
+let turntableDotEls = [];
+
+function getActiveCharacterIndex() {
+  const idx = CHARACTERS.findIndex((c) => c.id === activeCharacter.id);
+  return idx >= 0 ? idx : 0;
+}
+
+function buildTurntableSlots() {
+  if (!elTurntableRiders || turntableSlotEls.length > 0) return;
+  elTurntableRiders.innerHTML = "";
+  if (elTurntableDots) elTurntableDots.innerHTML = "";
+  turntableSlotEls = [];
+  turntableDotEls = [];
+
+  for (let i = 0; i < CHARACTERS.length; i++) {
+    const char = CHARACTERS[i];
+    const slot = document.createElement("div");
+    slot.className = "turntable-slot";
+    slot.dataset.charId = char.id;
+    slot.setAttribute("aria-hidden", "true");
+    slot.innerHTML = `
+      <div class="slot-ground-shadow"></div>
+      ${getCharacterPreviewSvg(char, {
+        showGroundLine: false,
+        displayWidth: 392,
+        displayHeight: 242,
+      })}
+    `;
+    elTurntableRiders.appendChild(slot);
+    turntableSlotEls.push(slot);
+
+    if (elTurntableDots) {
+      const dot = document.createElement("span");
+      dot.className = "turntable-dot";
+      elTurntableDots.appendChild(dot);
+      turntableDotEls.push(dot);
+    }
   }
+  turntableLayoutDirty = true;
+}
+
+function updateTurntableIndicators() {
+  const activeIdx = getActiveCharacterIndex();
+  if (elTurntableCounter) {
+    elTurntableCounter.textContent = `${activeIdx + 1} / ${CHARACTERS.length}`;
+  }
+  for (let i = 0; i < turntableDotEls.length; i++) {
+    turntableDotEls[i].classList.toggle("active", i === activeIdx);
+  }
+}
+
+function layoutTurntable(now = performance.now()) {
+  if (!elTurntableStage || turntableSlotEls.length === 0) return;
+
+  if (turntableAnimating) {
+    const elapsed = Math.max(0, now - turntableAnimStartTime);
+    const t = Math.min(1, elapsed / TURNTABLE_ANIM_MS);
+    const eased = 1 - Math.pow(1 - t, 3);
+    turntableCurrentAngle =
+      turntableAnimStartAngle + (turntableAnimTargetAngle - turntableAnimStartAngle) * eased;
+    if (t >= 1) {
+      turntableAnimating = false;
+      turntableCurrentAngle = turntableAnimTargetAngle;
+      if (turntablePreviewSyncPending) {
+        turntablePreviewSyncPending = false;
+        resetRun({ showHud: false, keepMenuState: true });
+      }
+    }
+  } else if (!turntableLayoutDirty) {
+    return;
+  }
+
+  const stageW = elTurntableStage.clientWidth;
+  const stageH = elTurntableStage.clientHeight;
+  if (stageW <= 0 || stageH <= 0) return;
+
+  turntableLayoutDirty = false;
+  elTurntableStage.classList.toggle("is-spinning", turntableAnimating);
+  const activeIdx = getActiveCharacterIndex();
+  const cx = stageW * 0.5;
+  const cy = stageH * 0.56;
+  const rx = stageW * 0.415;
+  const ry = stageH * 0.255;
+
+  for (let i = 0; i < turntableSlotEls.length; i++) {
+    const slot = turntableSlotEls[i];
+    const theta = wrapAngle(i * TURNTABLE_STEP - turntableCurrentAngle);
+    const depth = (Math.cos(theta) + 1) * 0.5; // 1 = front featured, 0 = back
+    const x = cx + Math.sin(theta) * rx;
+    const y = cy + Math.cos(theta) * ry;
+    // Normalized to native 392x242 slot size so front rider stays strictly <= 1.0x (never upscaled)
+    const scale = Math.min(1, (0.32 + 0.15 * depth + 0.85 * Math.pow(depth, 7.5)) / 1.32);
+    const opacity = 0.20 + 0.80 * Math.pow(depth, 0.85);
+    const zIndex = Math.round(10 + depth * 110);
+
+    if (!turntableAnimating && scale >= 0.999) {
+      slot.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px) translate(-58%, -89.5%)`;
+    } else {
+      slot.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) scale(${scale.toFixed(4)}) translate(-58%, -89.5%)`;
+    }
+    slot.style.opacity = opacity.toFixed(3);
+    slot.style.zIndex = String(zIndex);
+    slot.style.filter =
+      depth < 0.65
+        ? `contrast(${(0.62 + depth * 0.48).toFixed(2)}) saturate(${(0.38 + depth * 0.72).toFixed(2)})`
+        : "none";
+    slot.classList.toggle("is-featured", i === activeIdx);
+  }
+}
+
+function syncTurntableToActiveCharacter(instant = true) {
+  buildTurntableSlots();
+  const idx = getActiveCharacterIndex();
+  turntableTargetStep = idx;
+  if (instant) {
+    turntableAnimating = false;
+    turntablePreviewSyncPending = false;
+    turntableCurrentAngle = idx * TURNTABLE_STEP;
+    turntableAnimStartAngle = turntableCurrentAngle;
+    turntableAnimTargetAngle = turntableCurrentAngle;
+  } else {
+    turntableAnimStartAngle = turntableCurrentAngle;
+    turntableAnimTargetAngle = idx * TURNTABLE_STEP;
+    turntableAnimStartTime = performance.now();
+    turntableAnimating = true;
+  }
+  turntableLayoutDirty = true;
+  updateTurntableIndicators();
+  layoutTurntable(performance.now());
+}
+
+function stepTurntable(delta) {
+  if (!delta) return;
+  buildTurntableSlots();
+  const count = CHARACTERS.length;
+  turntableTargetStep += delta;
+  const nextIdx = ((turntableTargetStep % count) + count) % count;
+  activeCharacter = CHARACTERS[nextIdx];
+  progress.selectedCharacterId = activeCharacter.id;
+  saveProgress(progress);
+
+  turntableAnimStartAngle = turntableCurrentAngle;
+  turntableAnimTargetAngle = turntableTargetStep * TURNTABLE_STEP;
+  turntableAnimStartTime = performance.now();
+  turntableAnimating = true;
+  turntableLayoutDirty = true;
+  turntablePreviewSyncPending = true;
+
+  updateTurntableIndicators();
+  renderRiderSpecPanel();
+  renderSelectedRiderBar();
+  layoutTurntable(performance.now());
+}
+
+function renderRiderSpecPanel() {
+  if (!elRiderSpecContent || !activeCharacter) return;
+  const char = activeCharacter;
+  const idx = getActiveCharacterIndex();
+  const runsCompleted = progress.runs[char.id] || 0;
+  const best = progress.best[char.id] || { bestTime: null, bestScore: 0, highestSteeze: 0 };
+  const bestTimeText = best.bestTime !== null ? formatTime(best.bestTime) : "--:--.--";
+  const highestSteezeText = `${(best.highestSteeze || 0).toLocaleString()} pts`;
+
+  elRiderSpecContent.innerHTML = `
+    <div class="dossier-head">
+      <div class="dossier-kicker">TRAILHEAD DOSSIER · RIDER ${idx + 1} OF ${CHARACTERS.length}</div>
+      <h3 class="dossier-name">${escapeHtml(char.name)}</h3>
+      <div class="dossier-tagline">${escapeHtml(char.tagline)}</div>
+    </div>
+    <blockquote class="dossier-quote">“${escapeHtml(char.quote)}”</blockquote>
+    <div class="dossier-bike-box">
+      <span class="dossier-bike-label">Bike</span>
+      <span class="dossier-bike-name">${escapeHtml(char.bikeName)}</span>
+    </div>
+    <div class="dossier-stats">
+      <div class="dossier-stat-row">
+        <span>Speed</span>
+        <div class="stat-pips">${renderStatPips(char.speedLevel, false)}<span class="stat-text-tag">${char.speedLevel}/5</span></div>
+      </div>
+      <div class="dossier-stat-row">
+        <span>Steeze</span>
+        <div class="stat-pips">${renderStatPips(char.steezeLevel, true)}<span class="stat-text-tag">${char.steezeLevel}/5</span></div>
+      </div>
+    </div>
+    <div class="dossier-records" aria-label="Rider Personal Records">
+      <div class="dossier-record-cell">
+        <span class="dossier-record-label">Runs</span>
+        <strong class="dossier-record-val">${runsCompleted}</strong>
+      </div>
+      <div class="dossier-record-cell">
+        <span class="dossier-record-label">Best Time</span>
+        <strong class="dossier-record-val">${bestTimeText}</strong>
+      </div>
+      <div class="dossier-record-cell">
+        <span class="dossier-record-label">High Steeze</span>
+        <strong class="dossier-record-val is-steeze">${highestSteezeText}</strong>
+      </div>
+    </div>
+  `;
+}
+
+function renderSelectedRiderBar() {
+  if (!elSelectedRiderPreview || !elSelectedRiderInfo || !activeCharacter) return;
+  const char = activeCharacter;
+  const runsCompleted = progress.runs[char.id] || 0;
+  elSelectedRiderPreview.innerHTML = getCharacterPreviewSvg(char);
+  elSelectedRiderInfo.innerHTML = `
+    <div class="selected-rider-head">
+      <span class="selected-rider-name">${escapeHtml(char.name)}</span>
+      <span class="selected-rider-sub">${escapeHtml(char.bikeName)}</span>
+    </div>
+    <div class="selected-rider-stats">
+      <span class="selected-rider-stat-chip">Speed ${renderStatPips(char.speedLevel, false)} <span>${char.speedLevel}/5</span></span>
+      <span class="selected-rider-stat-chip">Steeze ${renderStatPips(char.steezeLevel, true)} <span>${char.steezeLevel}/5</span></span>
+      <span class="selected-rider-stat-chip">Runs: <strong>${runsCompleted}</strong></span>
+    </div>
+  `;
+}
+
+function setGameMenuStep(step) {
+  gameMenuStep = step === "trail" ? "trail" : "rider";
+  if (elGameStepRider) elGameStepRider.classList.toggle("hidden", gameMenuStep !== "rider");
+  if (elGameStepTrail) elGameStepTrail.classList.toggle("hidden", gameMenuStep !== "trail");
+  if (gameMenuStep === "trail") {
+    if (turntablePreviewSyncPending) {
+      turntablePreviewSyncPending = false;
+      resetRun({ showHud: false, keepMenuState: true });
+    }
+    renderSelectedRiderBar();
+  } else {
+    turntableLayoutDirty = true;
+    layoutTurntable(performance.now());
+  }
+  updateViewportUiScale();
+}
+
+function renderMainMenu() {
+  activeCharacter = getCharacterById(activeCharacter.id);
+  progress.selectedCharacterId = activeCharacter.id;
 
   elMenuPlayerName.textContent = progress.username || "Guest Rider";
+  buildTurntableSlots();
+  updateTurntableIndicators();
+  renderRiderSpecPanel();
+  renderSelectedRiderBar();
   renderLeaderboard();
-
-  // Render Rider Cards
-  elRiderCards.innerHTML = "";
-  for (const char of CHARACTERS) {
-    const unlocked = isCharacterUnlocked(progress, char.id);
-    const selected = unlocked && activeCharacter.id === char.id;
-    const card = document.createElement("button");
-    card.type = "button";
-    card.className = `sketch-option-card${selected ? " selected" : ""}${unlocked ? "" : " locked"}`;
-    card.disabled = !unlocked;
-    card.dataset.charId = char.id;
-
-    const runsCompleted = progress.runs[char.id] || 0;
-    const best = progress.best[char.id] || { bestTime: null, bestScore: 0 };
-    const unlockInfo = getUnlockProgressInfo(progress, char.id);
-    const pct = unlockInfo.required > 0 ? Math.round((unlockInfo.current / unlockInfo.required) * 100) : 100;
-
-    const topBadge = !unlocked
-      ? `<span class="card-badge badge-soon">${PADLOCK_SVG} Locked</span>`
-      : selected
-      ? `<span class="card-badge badge-active">Selected</span>`
-      : "";
-
-    let footerHtml = "";
-    if (!unlocked) {
-      footerHtml = `
-        <div class="lock-progress-box">
-          <div class="lock-label-row">${PADLOCK_SVG}<span>${unlockInfo.text}</span></div>
-          <div class="mini-unlock-bar"><div class="mini-unlock-fill" style="width:${pct}%"></div></div>
-        </div>
-      `;
-    } else {
-      const bestText =
-        best.bestTime !== null
-          ? `Best: ${formatTime(best.bestTime)} · ${best.bestScore.toLocaleString()} pts`
-          : "No finished runs yet";
-      footerHtml = `<div class="card-meta-footer">Runs: ${runsCompleted} · ${bestText}</div>`;
-    }
-
-    card.innerHTML = `
-      <div class="card-top-row">
-        <span class="card-title">${char.name}</span>
-        ${topBadge}
-      </div>
-      <div class="char-preview-wrap">${getCharacterPreviewSvg(char)}</div>
-      <div class="card-tagline">${char.tagline}</div>
-      <blockquote class="char-quote-bubble">“${char.quote}”</blockquote>
-      <div class="stat-bars">
-        <div class="stat-bar-row stat-bike-row">
-          <span>Bike</span>
-          <span class="stat-bike-name">${char.bikeName}</span>
-        </div>
-        <div class="stat-bar-row">
-          <span>Speed</span>
-          <div class="stat-pips">${renderStatPips(char.speedLevel, false)}<span class="stat-text-tag">${char.speedLevel}/5</span></div>
-        </div>
-        <div class="stat-bar-row">
-          <span>Steeze</span>
-          <div class="stat-pips">${renderStatPips(char.steezeLevel, true)}<span class="stat-text-tag">${char.steezeLevel}/5</span></div>
-        </div>
-      </div>
-      ${footerHtml}
-    `;
-
-    if (unlocked) {
-      card.addEventListener("click", () => {
-        activeCharacter = char;
-        progress.selectedCharacterId = char.id;
-        saveProgress(progress);
-        renderMainMenu();
-        // Preview selected bike live behind the menu
-        resetRun({ showHud: false, keepMenuState: true });
-      });
-    }
-
-    elRiderCards.appendChild(card);
-  }
+  turntableLayoutDirty = true;
 
   // Render 3 Trail Cards
   if (!activeTrack || !activeTrack.unlocked) {
@@ -1150,16 +1405,18 @@ function renderMainMenu() {
 
     elTrackCards.appendChild(card);
   }
+}
 
-  // Update Dev Tools Toggle
-  btnDevUnlock.textContent = `Unlock All: ${progress.unlockAllDev ? "ON" : "OFF"}`;
-  btnDevUnlock.classList.toggle("active", progress.unlockAllDev);
+function updateMobileControlsVisibility() {
+  if (!elMobileControls) return;
+  const activeRun = gameState === "ready" || gameState === "riding";
+  elMobileControls.classList.toggle("hidden", !(isTouchDevice && activeRun));
 }
 
 function setHudVisible(visible) {
   elHudTop.classList.toggle("hidden", !visible);
   elHudControls.classList.toggle("hidden", !visible);
-  elHudProgress.classList.toggle("hidden", !visible);
+  updateMobileControlsVisibility();
 }
 
 function isUsernameModalOpen() {
@@ -1205,13 +1462,15 @@ function setActiveMenuTab(tabId) {
   if (tabId === "leaderboard") {
     renderLeaderboard();
     refreshGlobalLeaderboards();
+  } else if (tabId === "game") {
+    turntableLayoutDirty = true;
+    layoutTurntable(performance.now());
   }
+  updateViewportUiScale();
 }
 
 function openMainMenu() {
-  for (const k of Object.keys(input)) input[k] = false;
-  trickKeys.KeyQ = false;
-  trickKeys.KeyE = false;
+  clearAllInputs();
   resetRun({ showHud: false, keepMenuState: true });
   introQuote = null;
   gameState = "menu";
@@ -1222,14 +1481,15 @@ function openMainMenu() {
   setHudVisible(false);
   setActiveMenuTab("game");
   renderMainMenu();
+  setGameMenuStep("rider");
   elMenuOverlay.classList.remove("hidden");
+  updateViewportUiScale();
+  syncTurntableToActiveCharacter(true);
 }
 
 function startRun() {
   audio.init();
-  for (const k of Object.keys(input)) input[k] = false;
-  trickKeys.KeyQ = false;
-  trickKeys.KeyE = false;
+  clearAllInputs();
   progress.selectedCharacterId = activeCharacter.id;
   progress.selectedTrackId = activeTrack.id;
   saveProgress(progress);
@@ -1301,6 +1561,7 @@ function resetRun({ showHud = true, keepMenuState = false, showIntroQuote = fals
 function triggerFinish() {
   if (gameState === "finished" || gameState === "crashed" || gameState === "menu") return;
   gameState = "finished";
+  updateMobileControlsVisibility();
 
   const fx = bike.state.frame.position.x;
   const fy = bike.state.frame.position.y;
@@ -1358,13 +1619,7 @@ function triggerFinish() {
   elFinalSpeedBonus.textContent = `+${speedBonus.toLocaleString()}`;
   elFinalTotal.textContent = totalScore.toLocaleString();
 
-  if (res.newlyUnlocked.length > 0) {
-    const unlockedNames = res.newlyUnlocked.map((c) => c.name.toUpperCase()).join(" & ");
-    elUnlockBanner.textContent = `NEW RIDER UNLOCKED: ${unlockedNames}!`;
-    elUnlockBanner.classList.remove("hidden");
-  } else {
-    elUnlockBanner.classList.add("hidden");
-  }
+  elUnlockBanner.classList.add("hidden");
 
   elFinalUnlockProgress.textContent = getScorecardUnlockNote(progress, activeCharacter.id);
 
@@ -1433,17 +1688,6 @@ function updateHUD() {
 
   const sec = level.getSectionAt(bike.state.frame.position.x);
   elSection.textContent = sec.name;
-
-  // Progress bar
-  const pct = clamp(
-    (bike.state.frame.position.x - level.startGateX) / (level.finishX - level.startGateX),
-    0,
-    1
-  );
-  const pctStr = `${Math.round(pct * 100)}%`;
-  elProgressFill.style.width = pctStr;
-  elProgressDot.style.left = pctStr;
-  elProgressPct.textContent = pctStr;
 
   // Pending Combo pill (includes live accumulating Manual / Nose Manual points)
   const activeManual =
@@ -1693,6 +1937,7 @@ function physicsSubstep() {
   // Detect fresh ragdoll crash transition
   if (!wasCrashed && bike.state.crashed) {
     gameState = "crashed";
+    updateMobileControlsVisibility();
     crashDelayTimer = 0.65;
     forfeitPendingTricks(bike.state.frame.position.x, bike.state.frame.position.y);
     audio.playCrashSound();
@@ -1725,27 +1970,33 @@ function setKey(code, pressed) {
   switch (code) {
     case "KeyD":
     case "ArrowRight":
-      input.pedal = pressed;
+      keyInput.pedal = pressed;
+      syncInput();
       return true;
     case "KeyA":
     case "ArrowLeft":
-      input.brake = pressed;
+      keyInput.brake = pressed;
+      syncInput();
       return true;
     case "Space":
-      input.hop = pressed;
+      keyInput.hop = pressed;
+      syncInput();
       return true;
     case "KeyW":
     case "ArrowUp":
-      input.pitchForward = pressed;
+      keyInput.pitchForward = pressed;
+      syncInput();
       return true;
     case "KeyS":
     case "ArrowDown":
-      input.pitchBack = pressed;
+      keyInput.pitchBack = pressed;
+      syncInput();
       return true;
     case "KeyQ":
     case "KeyE":
       trickKeys[code] = pressed;
-      input.trick = trickKeys.KeyQ || trickKeys.KeyE;
+      keyInput.trick = trickKeys.KeyQ || trickKeys.KeyE;
+      syncInput();
       return true;
     default:
       return false;
@@ -1798,9 +2049,31 @@ window.addEventListener("keydown", (e) => {
       updateAudioIcon();
       return;
     }
-    if (e.code === "Enter" && !e.repeat) {
+    const onGameTab = tabPanelGame && !tabPanelGame.classList.contains("hidden");
+    if (onGameTab && gameMenuStep === "rider") {
+      if (e.code === "ArrowLeft" || e.code === "KeyA") {
+        e.preventDefault();
+        stepTurntable(-1);
+        return;
+      }
+      if (e.code === "ArrowRight" || e.code === "KeyD") {
+        e.preventDefault();
+        stepTurntable(1);
+        return;
+      }
+    }
+    if (e.code === "Escape" && !e.repeat && onGameTab && gameMenuStep === "trail") {
       e.preventDefault();
-      startRun();
+      setGameMenuStep("rider");
+      return;
+    }
+    if (e.code === "Enter" && !e.repeat && onGameTab) {
+      e.preventDefault();
+      if (gameMenuStep === "rider") {
+        setGameMenuStep("trail");
+      } else {
+        startRun();
+      }
     }
     return;
   }
@@ -1842,13 +2115,287 @@ window.addEventListener("keyup", (e) => {
 });
 
 window.addEventListener("blur", () => {
-  for (const k of Object.keys(input)) input[k] = false;
-  trickKeys.KeyQ = false;
-  trickKeys.KeyE = false;
+  clearAllInputs();
   clearKbPressed();
 });
 
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) {
+    clearAllInputs();
+  }
+});
+
+// Multi-Touch PointerEvent Gameplay Controls
+const touchButtons = [
+  { el: btnTouchBrake, action: "brake" },
+  { el: btnTouchHop, action: "hop" },
+  { el: btnTouchTrick, action: "trick" },
+  { el: btnTouchPedal, action: "pedal" },
+];
+
+function releaseTouchPointer(action, pointerId, btnEl) {
+  const set = touchPointers[action];
+  if (!set || !set.has(pointerId)) return;
+  set.delete(pointerId);
+  if (btnEl) {
+    btnEl.classList.toggle("is-pressed", set.size > 0);
+  }
+  syncInput();
+}
+
+for (let i = 0; i < touchButtons.length; i++) {
+  const { el, action } = touchButtons[i];
+  if (!el) continue;
+  el.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    audio.init();
+    touchPointers[action].add(e.pointerId);
+    el.classList.add("is-pressed");
+    syncInput();
+  });
+  const onEnd = (e) => {
+    e.preventDefault();
+    releaseTouchPointer(action, e.pointerId, el);
+  };
+  el.addEventListener("pointerup", onEnd);
+  el.addEventListener("pointercancel", onEnd);
+  el.addEventListener("pointerleave", onEnd);
+}
+
+window.addEventListener("pointerup", (e) => {
+  for (let i = 0; i < touchButtons.length; i++) {
+    const { el, action } = touchButtons[i];
+    releaseTouchPointer(action, e.pointerId, el);
+  }
+});
+
+window.addEventListener("pointercancel", (e) => {
+  for (let i = 0; i < touchButtons.length; i++) {
+    const { el, action } = touchButtons[i];
+    releaseTouchPointer(action, e.pointerId, el);
+  }
+});
+
+if (elMobileControls) {
+  elMobileControls.addEventListener("contextmenu", (e) => {
+    if (isTouchDevice) e.preventDefault();
+  });
+}
+
+if (canvas) {
+  canvas.addEventListener("contextmenu", (e) => {
+    if (isTouchDevice) e.preventDefault();
+  });
+}
+
+// One-time gesture fallback to guarantee iOS Safari Web Audio unlock
+document.addEventListener(
+  "pointerdown",
+  () => {
+    if (isTouchDevice) {
+      audio.init();
+    }
+  },
+  { once: true, passive: true }
+);
+
+// Prevent accidental double-tap zoom & Safari pinch-zoom gestures during gameplay
+document.addEventListener(
+  "dblclick",
+  (e) => {
+    e.preventDefault();
+  },
+  { passive: false }
+);
+
+let lastTouchEndTs = 0;
+document.addEventListener(
+  "touchend",
+  (e) => {
+    const target = e.target;
+    const isTextField =
+      target &&
+      (target.tagName === "INPUT" ||
+        target.tagName === "TEXTAREA" ||
+        target.isContentEditable);
+    if (isTextField) return;
+    if (e.touches && e.touches.length > 0) return;
+    const now = Date.now();
+    if (now - lastTouchEndTs <= 300) {
+      e.preventDefault();
+    }
+    lastTouchEndTs = now;
+  },
+  { passive: false }
+);
+
+const preventSafariGesture = (e) => {
+  e.preventDefault();
+};
+document.addEventListener("gesturestart", preventSafariGesture, { passive: false });
+document.addEventListener("gesturechange", preventSafariGesture, { passive: false });
+document.addEventListener("gestureend", preventSafariGesture, { passive: false });
+
+// Fullscreen Mode & Landscape Orientation Lock (Android Chrome + iOS Fallback)
+function isInFullscreen() {
+  return Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+}
+
+function lockLandscapeOrientation() {
+  try {
+    if (window.screen && window.screen.orientation && typeof window.screen.orientation.lock === "function") {
+      window.screen.orientation.lock("landscape").catch(() => {});
+    }
+  } catch {
+    // Orientation lock not supported on this browser
+  }
+}
+
+function enterFullscreenAndLockLandscape() {
+  const root = document.documentElement;
+  try {
+    const req = root.requestFullscreen || root.webkitRequestFullscreen;
+    if (typeof req === "function") {
+      const res = req.call(root);
+      if (res && typeof res.then === "function") {
+        res.then(lockLandscapeOrientation).catch(lockLandscapeOrientation);
+      } else {
+        lockLandscapeOrientation();
+      }
+      return;
+    }
+  } catch {
+    // Fullscreen blocked or unsupported
+  }
+  lockLandscapeOrientation();
+}
+
+function toggleFullscreen() {
+  if (isInFullscreen()) {
+    try {
+      const exitFn = document.exitFullscreen || document.webkitExitFullscreen;
+      if (typeof exitFn === "function") {
+        const res = exitFn.call(document);
+        if (res && typeof res.catch === "function") res.catch(() => {});
+      }
+    } catch {
+      // Ignore exit errors
+    }
+  } else {
+    enterFullscreenAndLockLandscape();
+  }
+}
+
+function updateFullscreenButtons() {
+  const active = isInFullscreen();
+  const fsBtns = [btnFullscreenMenu, btnFullscreenHud];
+  for (let i = 0; i < fsBtns.length; i++) {
+    const btn = fsBtns[i];
+    if (!btn) continue;
+    btn.setAttribute("aria-pressed", active ? "true" : "false");
+    const enterIcon = btn.querySelector(".icon-fs-enter");
+    const exitIcon = btn.querySelector(".icon-fs-exit");
+    if (enterIcon) enterIcon.classList.toggle("hidden", active);
+    if (exitIcon) exitIcon.classList.toggle("hidden", !active);
+  }
+}
+
+const onFullscreenChange = () => {
+  updateFullscreenButtons();
+  updateViewportUiScale();
+  renderer.handleResize();
+  turntableLayoutDirty = true;
+};
+document.addEventListener("fullscreenchange", onFullscreenChange);
+document.addEventListener("webkitfullscreenchange", onFullscreenChange);
+
+// Orientation-Aware Tilt-to-Pitch (DeviceOrientationEvent)
+const TILT_DEADZONE_DEG = 5;
+const TILT_MAX_DEG = 28;
+let tiltListenerAttached = false;
+
+function getOrientationAngle() {
+  if (window.screen && window.screen.orientation && typeof window.screen.orientation.angle === "number") {
+    return ((window.screen.orientation.angle % 360) + 360) % 360;
+  }
+  if (typeof window.orientation === "number") {
+    return ((window.orientation % 360) + 360) % 360;
+  }
+  return 90;
+}
+
+function handleDeviceOrientation(e) {
+  if (!isTouchDevice || isPortraitOrientation() || e.beta == null) {
+    if (tiltPitchSmoothed !== 0) {
+      tiltPitchSmoothed = 0;
+      syncInput();
+    }
+    return;
+  }
+  const foldedBeta = (Math.asin(Math.sin((e.beta * Math.PI) / 180)) * 180) / Math.PI;
+  const angle = getOrientationAngle();
+  const tiltDeg = angle === 270 ? -foldedBeta : foldedBeta;
+  const absTilt = Math.abs(tiltDeg);
+  const rawPitch =
+    absTilt <= TILT_DEADZONE_DEG
+      ? 0
+      : Math.sign(tiltDeg) * Math.min(1, (absTilt - TILT_DEADZONE_DEG) / (TILT_MAX_DEG - TILT_DEADZONE_DEG));
+  tiltPitchSmoothed += (rawPitch - tiltPitchSmoothed) * 0.35;
+  if (Math.abs(tiltPitchSmoothed) < 0.01 && rawPitch === 0) {
+    tiltPitchSmoothed = 0;
+  }
+  input.tiltPitch = tiltPitchSmoothed;
+}
+
+function requestTiltPermissionAndAttach() {
+  if (!isTouchDevice || typeof window.DeviceOrientationEvent === "undefined") return;
+  if (typeof window.DeviceOrientationEvent.requestPermission === "function") {
+    try {
+      window.DeviceOrientationEvent.requestPermission()
+        .then((res) => {
+          if (res === "granted" && !tiltListenerAttached) {
+            window.addEventListener("deviceorientation", handleDeviceOrientation);
+            tiltListenerAttached = true;
+          }
+        })
+        .catch(() => {});
+    } catch {
+      // Ignore motion permission errors
+    }
+  } else if (!tiltListenerAttached) {
+    window.addEventListener("deviceorientation", handleDeviceOrientation);
+    tiltListenerAttached = true;
+  }
+}
+
+// Step 1 Turntable Touch-Swipe Navigation
+if (elTurntableStage) {
+  let ttSwipe = null;
+  elTurntableStage.addEventListener("pointerdown", (e) => {
+    if (gameState !== "menu" || gameMenuStep !== "rider") return;
+    ttSwipe = { id: e.pointerId, startX: e.clientX, startY: e.clientY, triggered: false };
+  });
+  elTurntableStage.addEventListener("pointermove", (e) => {
+    if (!ttSwipe || ttSwipe.id !== e.pointerId || ttSwipe.triggered) return;
+    const dx = e.clientX - ttSwipe.startX;
+    const dy = e.clientY - ttSwipe.startY;
+    if (Math.abs(dx) >= 36 && Math.abs(dx) > Math.abs(dy) * 1.25) {
+      ttSwipe.triggered = true;
+      stepTurntable(dx < 0 ? 1 : -1);
+    }
+  });
+  const endTtSwipe = (e) => {
+    if (ttSwipe && ttSwipe.id === e.pointerId) {
+      ttSwipe = null;
+    }
+  };
+  elTurntableStage.addEventListener("pointerup", endTtSwipe);
+  elTurntableStage.addEventListener("pointercancel", endTtSwipe);
+}
+
 const gameRootEl = document.getElementById("game-root");
+const menuOverlayEl = document.getElementById("main-menu-overlay");
+const menuSheetEl = menuOverlayEl ? menuOverlayEl.querySelector(".menu-sheet") : null;
 
 /**
  * Scale the fixed-aspect main menu sheet proportionally when the viewport is
@@ -1857,9 +2404,24 @@ const gameRootEl = document.getElementById("game-root");
  */
 function updateViewportUiScale() {
   if (!gameRootEl) return;
+  isTouchDevice = detectTouchDevice();
+  document.documentElement.classList.toggle("is-touch-device", isTouchDevice);
   const rect = gameRootEl.getBoundingClientRect();
   if (rect.width <= 0 || rect.height <= 0) return;
-  const scale = Math.min(1, rect.width / 1280, rect.height / 720);
+
+  let scale = Math.min(1, rect.width / 1280, rect.height / 720);
+  if (isTouchDevice && menuOverlayEl && menuSheetEl) {
+    const cs = window.getComputedStyle(menuOverlayEl);
+    const padX = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+    const padY = (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0);
+    const availW = Math.max(240, rect.width - padX);
+    const availH = Math.max(180, rect.height - padY);
+    const sheetH = Math.max(625, (menuSheetEl.offsetHeight || 625) + 14);
+    scale = Math.min(1, availW / 1222, availH / sheetH);
+  }
+
+  const scaledDown = scale < 0.999;
+  gameRootEl.classList.toggle("is-scaled-down", scaledDown);
   gameRootEl.style.setProperty("--menu-scale", scale.toFixed(4));
 }
 
@@ -1868,17 +2430,77 @@ updateViewportUiScale();
 window.addEventListener("resize", () => {
   updateViewportUiScale();
   renderer.handleResize();
+  turntableLayoutDirty = true;
+});
+
+window.addEventListener("orientationchange", () => {
+  clearAllInputs();
+  updateViewportUiScale();
+  renderer.handleResize();
+  turntableLayoutDirty = true;
+  setTimeout(() => {
+    updateViewportUiScale();
+    renderer.handleResize();
+    turntableLayoutDirty = true;
+  }, 140);
 });
 
 if (gameRootEl && typeof ResizeObserver !== "undefined") {
   const rootResizeObserver = new ResizeObserver(() => {
     updateViewportUiScale();
     renderer.handleResize();
+    turntableLayoutDirty = true;
   });
   rootResizeObserver.observe(gameRootEl);
 }
 
+if (btnTurntablePrev) {
+  btnTurntablePrev.addEventListener("click", () => {
+    stepTurntable(-1);
+    btnTurntablePrev.blur();
+  });
+}
+
+if (btnTurntableNext) {
+  btnTurntableNext.addEventListener("click", () => {
+    stepTurntable(1);
+    btnTurntableNext.blur();
+  });
+}
+
+if (btnToTrails) {
+  btnToTrails.addEventListener("click", () => {
+    setGameMenuStep("trail");
+    btnToTrails.blur();
+  });
+}
+
+if (btnBackToRiders) {
+  btnBackToRiders.addEventListener("click", () => {
+    setGameMenuStep("rider");
+    btnBackToRiders.blur();
+  });
+}
+
+if (btnFullscreenMenu) {
+  btnFullscreenMenu.addEventListener("click", () => {
+    toggleFullscreen();
+    btnFullscreenMenu.blur();
+  });
+}
+
+if (btnFullscreenHud) {
+  btnFullscreenHud.addEventListener("click", () => {
+    toggleFullscreen();
+    btnFullscreenHud.blur();
+  });
+}
+
 btnDropIn.addEventListener("click", () => {
+  if (isTouchDevice) {
+    enterFullscreenAndLockLandscape();
+  }
+  requestTiltPermissionAndAttach();
   startRun();
   btnDropIn.blur();
 });
@@ -1913,14 +2535,6 @@ tabPanelControls.addEventListener("click", (e) => {
   if (keyEl) showKbDetail(keyEl);
 });
 
-btnDevUnlock.addEventListener("click", () => {
-  progress = setUnlockAllDev(progress, !progress.unlockAllDev);
-  activeCharacter = getCharacterById(progress.selectedCharacterId);
-  renderMainMenu();
-  resetRun({ showHud: false, keepMenuState: true });
-  btnDevUnlock.blur();
-});
-
 elLeaderboardSections.addEventListener("click", (e) => {
   const btn = e.target.closest(".lb-sort-btn");
   if (!btn || !btn.dataset.sort) return;
@@ -1945,6 +2559,8 @@ btnDevReset.addEventListener("click", () => {
   activeCharacter = getCharacterById(progress.selectedCharacterId);
   activeTrack = getTrackById(progress.selectedTrackId);
   renderMainMenu();
+  setGameMenuStep("rider");
+  syncTurntableToActiveCharacter(true);
   resetRun({ showHud: false, keepMenuState: true });
   btnDevReset.blur();
 });
@@ -2000,6 +2616,13 @@ function loop(now) {
   if (gameState === "menu") {
     accumulator = 0;
     audio.update(frameDt, bike, true);
+    if (gameMenuStep === "rider" && tabPanelGame && !tabPanelGame.classList.contains("hidden")) {
+      layoutTurntable(now);
+    }
+  } else if (isTouchDevice && isPortraitOrientation()) {
+    accumulator = 0;
+    clearAllInputs();
+    audio.update(frameDt, bike, true);
   } else {
     accumulator += frameDt;
     while (accumulator >= FIXED_DT) {
@@ -2035,6 +2658,8 @@ function loop(now) {
       }
     : null;
 
+  const compactHud = isTouchDevice || (window.innerWidth <= 960 && window.innerHeight <= 540);
+
   renderer.render({
     cam,
     level,
@@ -2045,6 +2670,8 @@ function loop(now) {
     manualState,
     bermHud: getApproachingBermHud(),
     introQuote,
+    compactHud,
+    trickConfirmActive: trickConfirmTimer > 0,
   });
 
   requestAnimationFrame(loop);

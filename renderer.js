@@ -987,8 +987,9 @@ export function createRenderer(canvas) {
   }
 
   // Draw a knobby MTB wheel with spokes, disc brake rotor, and optional perspective scale
-  function drawWheel(wheel, scaleX = 1, scaleY = 1, isRear = false, visuals = null) {
-    const r = BIKE_DIMS.wheelRadius;
+  function drawWheel(wheel, scaleX = 1, scaleY = 1, isRear = false, visuals = null, wheelRadius = BIKE_DIMS.wheelRadius) {
+    const r = wheelRadius || BIKE_DIMS.wheelRadius;
+    const rScale = r / 26;
     const tireWidth = visuals ? visuals.tireWidth : 4.6;
     const knobLen = visuals ? visuals.knobLen : 1.8;
     const hubColor = visuals ? visuals.stanchionColor : COLORS.bronze;
@@ -1013,7 +1014,7 @@ export function createRenderer(canvas) {
     ctx.strokeStyle = "rgba(30, 30, 30, 0.72)";
     ctx.lineWidth = 1.6;
     ctx.beginPath();
-    ctx.arc(0, 0, isRear ? 9.5 : 8.5, 0, Math.PI * 2);
+    ctx.arc(0, 0, (isRear ? 9.5 : 8.5) * rScale, 0, Math.PI * 2);
     ctx.stroke();
     if (isRear) {
       ctx.fillStyle = "rgba(111, 78, 55, 0.25)";
@@ -1216,48 +1217,68 @@ export function createRenderer(canvas) {
     }
 
     // 1. Wheels
+    const dims = st.dims || BIKE_DIMS;
+    const isHardtail = Boolean(dims.isHardtail || (vis && vis.isDirtJumper));
     const wheelScaleX = Math.max(0.7, 1 - whip * 0.16);
     const wheelScaleY = Math.max(0.68, 1 - table * 0.18);
-    drawWheel(rearWheel, wheelScaleX, wheelScaleY, true, vis);
-    drawWheel(frontWheel, Math.max(0.84, 1 - whip * 0.06), wheelScaleY, false, vis);
+    drawWheel(rearWheel, wheelScaleX, wheelScaleY, true, vis, dims.wheelRadius);
+    drawWheel(frontWheel, Math.max(0.84, 1 - whip * 0.06), wheelScaleY, false, vis, dims.wheelRadius);
 
     // Key world-space frame points
-    const bb = localToWorld(frame, BIKE_DIMS.bb);
-    const seatCollar = localToWorld(frame, BIKE_DIMS.seatCollar);
-    const saddle = localToWorld(frame, BIKE_DIMS.saddle);
-    const headTop = localToWorld(frame, BIKE_DIMS.headTop);
-    const headBottom = localToWorld(frame, BIKE_DIMS.headBottom);
-    const handlebar = localToWorld(frame, BIKE_DIMS.handlebar);
-    const frameShock = localToWorld(frame, BIKE_DIMS.frameShockMount);
+    const bb = localToWorld(frame, dims.bb);
+    const seatCollar = localToWorld(frame, dims.seatCollar);
+    const saddle = localToWorld(frame, dims.saddle);
+    const headTop = localToWorld(frame, dims.headTop);
+    const headBottom = localToWorld(frame, dims.headBottom);
+    const handlebar = localToWorld(frame, dims.handlebar);
+    const frameShock = localToWorld(frame, dims.frameShockMount);
 
     const rearAxle = rearWheel.position;
     const frontAxle = forkLower.position;
     const swingRocker = localToWorld(swingarm, st.swingRockerLocal);
 
-    // 2. Rear Swingarm / Chainstay & Seatstay Triangle
+    // 2. Rear Triangle (Rigid hardtail stays for Dirt Jumper OR pivoted swingarm + visible rear shock)
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
-    // Chainstay + Seatstay + Rocker linkage
-    ctx.strokeStyle = COLORS.ink;
-    ctx.lineWidth = Math.max(3.6, frameWidth * 0.72);
-    ctx.beginPath();
-    ctx.moveTo(bb.x, bb.y);
-    ctx.lineTo(rearAxle.x, rearAxle.y);
-    ctx.lineTo(swingRocker.x, swingRocker.y);
-    ctx.lineTo(bb.x, bb.y);
-    ctx.stroke();
+    if (isHardtail) {
+      ctx.strokeStyle = COLORS.ink;
+      ctx.lineWidth = Math.max(3.6, frameWidth * 0.78);
+      ctx.beginPath();
+      ctx.moveTo(bb.x, bb.y);
+      ctx.lineTo(rearAxle.x, rearAxle.y);
+      ctx.lineTo(seatCollar.x, seatCollar.y);
+      ctx.stroke();
 
-    // Inner frame-colored highlight on swingarm
-    ctx.strokeStyle = frameAccent;
-    ctx.lineWidth = 1.8;
-    ctx.beginPath();
-    ctx.moveTo(bb.x, bb.y);
-    ctx.lineTo(rearAxle.x, rearAxle.y);
-    ctx.lineTo(swingRocker.x, swingRocker.y);
-    ctx.stroke();
+      ctx.strokeStyle = frameAccent;
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      ctx.moveTo(bb.x, bb.y);
+      ctx.lineTo(rearAxle.x, rearAxle.y);
+      ctx.lineTo(seatCollar.x, seatCollar.y);
+      ctx.stroke();
+    } else {
+      // Chainstay + Seatstay + Rocker linkage
+      ctx.strokeStyle = COLORS.ink;
+      ctx.lineWidth = Math.max(3.6, frameWidth * 0.72);
+      ctx.beginPath();
+      ctx.moveTo(bb.x, bb.y);
+      ctx.lineTo(rearAxle.x, rearAxle.y);
+      ctx.lineTo(swingRocker.x, swingRocker.y);
+      ctx.lineTo(bb.x, bb.y);
+      ctx.stroke();
 
-    // 3. Visible Rear Shock (between front triangle and swingarm rocker!)
-    drawCoilShock(frameShock, swingRocker, st.rearTravel, vis);
+      // Inner frame-colored highlight on swingarm
+      ctx.strokeStyle = frameAccent;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(bb.x, bb.y);
+      ctx.lineTo(rearAxle.x, rearAxle.y);
+      ctx.lineTo(swingRocker.x, swingRocker.y);
+      ctx.stroke();
+
+      // 3. Visible Rear Shock (between front triangle and swingarm rocker!)
+      drawCoilShock(frameShock, swingRocker, st.rearTravel, vis);
+    }
 
     // 4. Telescoping Front Fork (Upper Stanchions sliding into Charcoal Lower Legs!)
     const fdx = frontAxle.x - headBottom.x;
@@ -1266,9 +1287,8 @@ export function createRenderer(canvas) {
     const fux = fdx / fLen;
     const fuy = fdy / fLen;
 
-    // Lower fork leg has fixed physical length (~24px up from axle), so as fLen shortens,
-    // the lower leg visibly slides UP over the upper stanchion toward the crown!
-    const lowerLegLen = 24;
+    // Lower fork leg has fixed physical length scaled to fork travel
+    const lowerLegLen = Math.min(24, dims.forkRestLen * 0.56);
     const wiperX = frontAxle.x - fux * lowerLegLen;
     const wiperY = frontAxle.y - fuy * lowerLegLen;
 
@@ -1378,17 +1398,38 @@ export function createRenderer(canvas) {
     ctx.lineTo(bb.x, bb.y); // Seat tube
     ctx.stroke();
 
-    // Painted front triangle stripe
+    // Painted front triangle stripe (bright electric green & DJ highlight seat tube too)
     ctx.strokeStyle = frameAccent;
-    ctx.lineWidth = Math.max(2.0, frameWidth * 0.42);
+    ctx.lineWidth = Math.max(2.2, frameWidth * 0.46);
     ctx.beginPath();
     ctx.moveTo(bb.x, bb.y);
     ctx.lineTo(headBottom.x, headBottom.y);
     ctx.moveTo(headTop.x, headTop.y);
     ctx.lineTo(seatCollar.x, seatCollar.y);
+    if (frameAccent === "#2EE63B" || isHardtail) {
+      ctx.lineTo(bb.x, bb.y);
+    }
     ctx.stroke();
 
-    // Dropper Seatpost & Saddle
+    // SWAT box storage hatch indicator on Multi-sport Court's Stumpjumper downtube
+    if (vis && vis.hasSwatBox) {
+      const swatA = {
+        x: bb.x + (headBottom.x - bb.x) * 0.24,
+        y: bb.y + (headBottom.y - bb.y) * 0.24,
+      };
+      const swatB = {
+        x: bb.x + (headBottom.x - bb.x) * 0.62,
+        y: bb.y + (headBottom.y - bb.y) * 0.62,
+      };
+      ctx.strokeStyle = "#E6B84D";
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(swatA.x, swatA.y);
+      ctx.lineTo(swatB.x, swatB.y);
+      ctx.stroke();
+    }
+
+    // Dropper Seatpost & Saddle (slammed low on Dirt Jumper)
     ctx.strokeStyle = COLORS.ink;
     ctx.lineWidth = 3.2;
     ctx.beginPath();
@@ -1397,10 +1438,11 @@ export function createRenderer(canvas) {
     ctx.stroke();
 
     // Saddle pad
-    const saddleFwd = localToWorld(frame, { x: BIKE_DIMS.saddle.x + 11, y: BIKE_DIMS.saddle.y - 1 });
-    const saddleBack = localToWorld(frame, { x: BIKE_DIMS.saddle.x - 10, y: BIKE_DIMS.saddle.y + 1 });
+    const saddleHalf = isHardtail ? 8.5 : 10.5;
+    const saddleFwd = localToWorld(frame, { x: dims.saddle.x + saddleHalf, y: dims.saddle.y - 1 });
+    const saddleBack = localToWorld(frame, { x: dims.saddle.x - saddleHalf + 1, y: dims.saddle.y + 1 });
     ctx.strokeStyle = COLORS.ink;
-    ctx.lineWidth = 5;
+    ctx.lineWidth = isHardtail ? 4.4 : 5;
     ctx.beginPath();
     ctx.moveTo(saddleBack.x, saddleBack.y);
     ctx.lineTo(saddleFwd.x, saddleFwd.y);
@@ -1423,7 +1465,7 @@ export function createRenderer(canvas) {
     ctx.strokeStyle = COLORS.ink;
     ctx.lineWidth = 2.2;
     ctx.beginPath();
-    ctx.arc(bb.x, bb.y, 7.5, 0, Math.PI * 2);
+    ctx.arc(bb.x, bb.y, isHardtail ? 6.2 : 7.5, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
@@ -1511,10 +1553,81 @@ export function createRenderer(canvas) {
     ctx.restore();
   }
 
+  // Multi-sport Court torso/back gear: diagonal raft paddle (behind) & coiled climbing rope (front)
+  function drawCourtGear(hip, shoulder, visuals, behindTorso) {
+    if (!visuals) return;
+    const dx = shoulder.x - hip.x;
+    const dy = shoulder.y - hip.y;
+    const len = Math.max(12, Math.hypot(dx, dy));
+    const midX = (hip.x + shoulder.x) * 0.5;
+    const midY = (hip.y + shoulder.y) * 0.5;
+    const ang = Math.atan2(dy, dx);
+
+    if (behindTorso && visuals.hasRaftPaddle) {
+      ctx.save();
+      ctx.translate(midX, midY);
+      ctx.rotate(ang - 0.14);
+      // Paddle shaft running behind back from below hip past shoulder
+      ctx.strokeStyle = COLORS.ink;
+      ctx.lineWidth = 3.2;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(-len * 0.85, -5);
+      ctx.lineTo(len * 0.9, -5);
+      ctx.stroke();
+
+      // River-orange T-grip near lower back
+      ctx.strokeStyle = "#E07A22";
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.moveTo(-len * 0.85, -9);
+      ctx.lineTo(-len * 0.85, -1);
+      ctx.stroke();
+
+      // Broad river-orange paddle blade rising above shoulder
+      ctx.fillStyle = "#E07A22";
+      ctx.strokeStyle = COLORS.ink;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.roundRect(len * 0.72, -10.5, 16, 11, 3);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    if (!behindTorso && visuals.hasClimbingRope) {
+      ctx.save();
+      ctx.translate(midX, midY);
+      ctx.rotate(ang + 0.35);
+      // Coiled climbing rope loops slung diagonally across torso
+      ctx.strokeStyle = COLORS.ink;
+      ctx.lineWidth = 5.4;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 11.5, 4.4, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = "#E8B84B";
+      ctx.lineWidth = 3.0;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 11.5, 4.4, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = "#D95D39";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 8.8, 2.9, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
   // Draw articulated sketch rider (normal riding IK) OR floppy ragdoll bodies on crash
   function drawRider(bike, manualState = null) {
     const st = bike.state;
     const vis = st.character ? st.character.visuals : null;
+    const rs = st.riderScale || 1.0;
+    const torsoHalfH = st.torsoHalfH || 15;
+    const limbScale = 0.85 + 0.15 * rs;
     const jerseyColor = vis ? vis.jerseyColor : COLORS.forest;
     const shortsColor = vis ? vis.shortsColor : COLORS.dirt;
     const torsoWidth = vis ? vis.torsoWidth : 12.5;
@@ -1548,7 +1661,7 @@ export function createRenderer(canvas) {
       // Back Arm (rendered behind torso for Suicide No-Hander & Superman silhouettes!)
       if (p.showBackArm && p.elbowBack && p.handBack) {
         ctx.strokeStyle = "rgba(30, 30, 30, 0.58)";
-        ctx.lineWidth = 5.6;
+        ctx.lineWidth = 5.6 * limbScale;
         ctx.beginPath();
         ctx.moveTo(p.shoulder.x, p.shoulder.y);
         ctx.lineTo(p.elbowBack.x, p.elbowBack.y);
@@ -1558,12 +1671,15 @@ export function createRenderer(canvas) {
 
       // Back leg (slightly lighter charcoal depth)
       ctx.strokeStyle = "rgba(30, 30, 30, 0.58)";
-      ctx.lineWidth = 6.2;
+      ctx.lineWidth = 6.2 * limbScale;
       ctx.beginPath();
       ctx.moveTo(p.hip.x, p.hip.y);
       ctx.lineTo(p.kneeBack.x, p.kneeBack.y);
       ctx.lineTo(p.footBack.x, p.footBack.y);
       ctx.stroke();
+
+      // Multi-sport Court: Raft paddle strapped behind back
+      drawCourtGear(p.hip, p.shoulder, vis, true);
 
       // Torso (Character-styled riding jersey + charcoal ink contour)
       ctx.strokeStyle = COLORS.ink;
@@ -1580,9 +1696,12 @@ export function createRenderer(canvas) {
       ctx.lineTo(p.shoulder.x, p.shoulder.y);
       ctx.stroke();
 
+      // Multi-sport Court: Coiled climbing rope slung across torso
+      drawCourtGear(p.hip, p.shoulder, vis, false);
+
       // Front leg (crisp dark ink + character trail shorts & optional knee pads)
       ctx.strokeStyle = COLORS.ink;
-      ctx.lineWidth = 7.2;
+      ctx.lineWidth = 7.2 * limbScale;
       ctx.beginPath();
       ctx.moveTo(p.hip.x, p.hip.y);
       ctx.lineTo(p.kneeFront.x, p.kneeFront.y);
@@ -1602,13 +1721,13 @@ export function createRenderer(canvas) {
       if (hasKneePads) {
         ctx.fillStyle = COLORS.ink;
         ctx.beginPath();
-        ctx.arc(p.kneeFront.x, p.kneeFront.y, 4.4, 0, Math.PI * 2);
+        ctx.arc(p.kneeFront.x, p.kneeFront.y, 4.4 * limbScale, 0, Math.PI * 2);
         ctx.fill();
       }
 
       // Front Arm (shoulder -> elbow -> handlebar grip or thrown back)
       ctx.strokeStyle = COLORS.ink;
-      ctx.lineWidth = 6.2;
+      ctx.lineWidth = 6.2 * limbScale;
       ctx.beginPath();
       ctx.moveTo(p.shoulder.x, p.shoulder.y);
       ctx.lineTo(p.elbow.x, p.elbow.y);
@@ -1636,7 +1755,7 @@ export function createRenderer(canvas) {
 
       // Neck connecting upright shoulders to steady helmet head
       ctx.strokeStyle = COLORS.ink;
-      ctx.lineWidth = 4.5;
+      ctx.lineWidth = 4.5 * limbScale;
       ctx.beginPath();
       ctx.moveTo(p.shoulder.x, p.shoulder.y);
       ctx.lineTo(p.head.x, p.head.y);
@@ -1717,16 +1836,17 @@ export function createRenderer(canvas) {
         y: (verts[1].y + verts[2].y) * 0.5,
       };
       ctx.strokeStyle = isBack ? "rgba(30, 30, 30, 0.58)" : COLORS.ink;
-      ctx.lineWidth = b.label.includes("leg") ? 7.2 : 5.8;
+      ctx.lineWidth = (b.label.includes("leg") ? 7.2 : 5.8) * limbScale;
       ctx.beginPath();
       ctx.moveTo(p0.x, p0.y);
       ctx.lineTo(p1.x, p1.y);
       ctx.stroke();
     }
 
-    // Ragdoll torso
-    const tTop = localToWorld(st.riderTorso, { x: 0, y: -15 });
-    const tBot = localToWorld(st.riderTorso, { x: 0, y: 15 });
+    // Ragdoll torso (+ Multi-sport Court paddle/rope)
+    const tTop = localToWorld(st.riderTorso, { x: 0, y: -torsoHalfH });
+    const tBot = localToWorld(st.riderTorso, { x: 0, y: torsoHalfH });
+    drawCourtGear(tBot, tTop, vis, true);
     ctx.strokeStyle = COLORS.ink;
     ctx.lineWidth = torsoWidth + 0.5;
     ctx.beginPath();
@@ -1736,6 +1856,7 @@ export function createRenderer(canvas) {
     ctx.strokeStyle = jerseyColor;
     ctx.lineWidth = torsoFillWidth;
     ctx.stroke();
+    drawCourtGear(tBot, tTop, vis, false);
 
     // Ragdoll helmet head (with goofy cartoon impact stars!)
     drawHelmetHead(st.riderHead.position.x, st.riderHead.position.y, st.riderHead.angle, true, vis);
@@ -1745,9 +1866,25 @@ export function createRenderer(canvas) {
   function drawHelmetHead(x, y, angle, crashed, visuals = null) {
     const helmetStyle = visuals ? visuals.helmetStyle : "open-face";
     const helmetColor = visuals ? visuals.helmetColor : COLORS.bronze;
+    const headScale = visuals && visuals.riderScale ? 0.84 + 0.16 * visuals.riderScale : 1.0;
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(angle);
+    ctx.scale(headScale, headScale);
+
+    // Ponytail trailing cleanly out the back of helmet (Kara, Court, Greta)
+    if (visuals && visuals.hasPonytail) {
+      ctx.fillStyle = visuals.ponytailColor || "#5A3825";
+      ctx.strokeStyle = COLORS.ink;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(-9, -1);
+      ctx.quadraticCurveTo(-19, 1, -22, 10);
+      ctx.quadraticCurveTo(-15, 8, -9, 3);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
 
     // Face / chin circle
     ctx.fillStyle = COLORS.paper;
@@ -1820,8 +1957,60 @@ export function createRenderer(canvas) {
       ctx.moveTo(-11, -2);
       ctx.lineTo(3, -2);
       ctx.stroke();
+    } else if (helmetStyle === "climbing") {
+      // Multi-sport Court: Dome climbing helmet with side vents, headlamp clip & chinstrap
+      ctx.fillStyle = helmetColor;
+      ctx.beginPath();
+      ctx.arc(0, -1, 11.4, Math.PI * 0.9, Math.PI * 2.04);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = COLORS.ink;
+      ctx.lineWidth = 2.1;
+      ctx.stroke();
+
+      // Side vent slots & headlamp clip
+      ctx.strokeStyle = COLORS.ink;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(-5, -8.5);
+      ctx.lineTo(-2.5, -5);
+      ctx.moveTo(1, -9);
+      ctx.lineTo(3.5, -5.5);
+      ctx.stroke();
+
+      ctx.fillStyle = "#F4D35E";
+      ctx.beginPath();
+      ctx.arc(10.2, -3.5, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Y-chinstrap
+      ctx.strokeStyle = COLORS.ink;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(-7, 0);
+      ctx.lineTo(-2, 9.5);
+      ctx.lineTo(4, 9.5);
+      ctx.stroke();
+    } else if (helmetStyle === "dj-bucket") {
+      // Grom Greta: Rounded skate / dirt-jumper bucket helmet
+      ctx.fillStyle = helmetColor;
+      ctx.beginPath();
+      ctx.arc(0, -1, 12.0, Math.PI * 0.68, Math.PI * 2.04);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = COLORS.ink;
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+
+      // Top vent dots
+      ctx.fillStyle = COLORS.ink;
+      ctx.beginPath();
+      ctx.arc(-4, -8, 1.3, 0, Math.PI * 2);
+      ctx.arc(1, -8.5, 1.3, 0, Math.PI * 2);
+      ctx.fill();
     } else {
-      // Bent Creek Dad: Classic open-face trail helmet with peak visor
+      // Neighborhood Dad Tom / Bike Lane Kara / eBike Brian: Open-face trail helmet with peak visor
       ctx.fillStyle = helmetColor;
       ctx.beginPath();
       ctx.arc(0, -1, 11.4, Math.PI * 0.85, Math.PI * 2.05);
@@ -1868,9 +2057,8 @@ export function createRenderer(canvas) {
     ctx.restore();
   }
 
-  // Draw ink/dirt skid particles, landing puffs, and floating trick popups
-  function drawEffects(particles, popups) {
-    // Particles
+  // Draw ink/dirt skid particles & landing puffs (world-space)
+  function drawParticles(particles) {
     for (let i = 0; i < particles.length; i++) {
       const pt = particles[i];
       const alpha = Math.max(0, pt.life / pt.maxLife);
@@ -1913,8 +2101,10 @@ export function createRenderer(canvas) {
       }
       ctx.restore();
     }
+  }
 
-    // Floating Sketchy Trick Popups (world-space)
+  // Draw floating sketchy trick popups (world-space for desktop)
+  function drawWorldPopups(popups) {
     for (let i = 0; i < popups.length; i++) {
       const pop = popups[i];
       const t = 1 - pop.life / pop.maxLife;
@@ -1943,6 +2133,48 @@ export function createRenderer(canvas) {
       ctx.beginPath();
       ctx.moveTo(-tw, 5);
       ctx.quadraticCurveTo(0, 8, tw, 4);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  // Draw scaled-down trick popups anchored in upper-center HUD zone on mobile/compact screens
+  function drawCompactHudPopups(popups, w, h, trickConfirmActive) {
+    if (!popups || popups.length === 0) return;
+    const recent = popups.slice(-3);
+    const anchorX = w * 0.5;
+    const baseY = trickConfirmActive ? Math.min(108, h * 0.29) : Math.min(64, h * 0.17);
+
+    for (let i = 0; i < recent.length; i++) {
+      const pop = recent[recent.length - 1 - i];
+      const t = 1 - pop.life / pop.maxLife;
+      const alpha = t < 0.72 ? 1 : Math.max(0, (1 - t) / 0.28);
+      const scale = t < 0.14 ? 0.8 + (t / 0.14) * 0.24 : 1.0;
+      const y = baseY + i * 18 - t * 10;
+
+      ctx.save();
+      ctx.translate(anchorX, y);
+      ctx.rotate((pop.tilt || -0.04) * 0.5);
+      ctx.scale(scale, scale);
+      ctx.globalAlpha = alpha;
+
+      ctx.font = "900 16px 'Trebuchet MS', sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.lineWidth = 3.8;
+      ctx.strokeStyle = COLORS.paper;
+      ctx.strokeText(pop.text, 0, 0);
+
+      ctx.fillStyle = pop.color || (pop.isBail ? COLORS.danger : COLORS.forest);
+      ctx.fillText(pop.text, 0, 0);
+
+      // Sketchy underline flick
+      const tw = ctx.measureText(pop.text).width * 0.44;
+      ctx.strokeStyle = pop.isBail ? COLORS.danger : COLORS.ink;
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.moveTo(-tw, 9);
+      ctx.quadraticCurveTo(0, 11, tw, 8.5);
       ctx.stroke();
       ctx.restore();
     }
@@ -2054,7 +2286,19 @@ export function createRenderer(canvas) {
   }
 
   // Main render entry point
-  function render({ cam, level, bike, particles, popups, time, manualState = null, bermHud = null, introQuote = null }) {
+  function render({
+    cam,
+    level,
+    bike,
+    particles,
+    popups,
+    time,
+    manualState = null,
+    bermHud = null,
+    introQuote = null,
+    compactHud = false,
+    trickConfirmActive = false,
+  }) {
     const { w, h } = view;
 
     // 1. Textured sketchbook paper background
@@ -2067,7 +2311,7 @@ export function createRenderer(canvas) {
     drawBlueRidgeParallax(cam, level, w, h);
     drawMidgroundForest(cam, level, w, h);
 
-    const viewScale = w / MAX_VIEW_W;
+    const viewScale = Math.min(w / MAX_VIEW_W, h / MAX_VIEW_H);
     const effZoom = cam.zoom * viewScale;
 
     // 3. World-space camera transform
@@ -2093,10 +2337,17 @@ export function createRenderer(canvas) {
     drawRider(bike, manualState);
 
     // Particles & floating trick popups
-    drawEffects(particles, popups);
+    drawParticles(particles);
+    if (!compactHud) {
+      drawWorldPopups(popups);
+    }
     drawIntroQuoteBubble(bike, introQuote);
 
     ctx.restore();
+
+    if (compactHud) {
+      drawCompactHudPopups(popups, w, h, trickConfirmActive);
+    }
 
     // Subtle sketchbook paper vignette frame around viewport edges
     const vig = ctx.createRadialGradient(w * 0.5, h * 0.5, Math.min(w, h) * 0.35, w * 0.5, h * 0.5, Math.max(w, h) * 0.72);
