@@ -1,10 +1,15 @@
-// Browser localStorage Progression, Character Unlocks & Best Run Persistence
+// Browser localStorage Personal Records & Best Run Persistence
 // Only crossing the Finish Banner increments a rider's completed run counter.
 
-import { CHARACTERS, TRACKS, getCharacterById, getTrackById } from "./characters.js";
+import {
+  CHARACTERS,
+  TRACKS,
+  getCharacterById,
+  getTrackById,
+} from "./characters.js";
 
 const STORAGE_KEY = "pisgah_sketchbook_mtb_progress_v1";
-const LEADERBOARD_ENDPOINT = "/.netlify/functions/leaderboard";
+const LEADERBOARD_ENDPOINT = "/api/leaderboard";
 
 export function sanitizeLeaderboardList(list) {
   if (!Array.isArray(list)) return [];
@@ -40,8 +45,8 @@ export function createDefaultProgress() {
   const leaderboards = {};
   for (const c of CHARACTERS) {
     runs[c.id] = 0;
-    unlocked[c.id] = c.unlockRequirement === null;
-    best[c.id] = { bestTime: null, bestScore: 0 };
+    unlocked[c.id] = true;
+    best[c.id] = { bestTime: null, bestScore: 0, highestSteeze: 0 };
   }
   for (const t of TRACKS) {
     trackBest[t.id] = { topSpeedMph: 0, highestSteeze: 0, fastestTime: null };
@@ -77,6 +82,10 @@ export function loadProgress() {
         base.best[c.id] = {
           bestTime: typeof b.bestTime === "number" ? b.bestTime : null,
           bestScore: typeof b.bestScore === "number" ? b.bestScore : 0,
+          highestSteeze:
+            typeof b.highestSteeze === "number" && b.highestSteeze >= 0
+              ? Math.round(b.highestSteeze)
+              : 0,
         };
       }
     }
@@ -99,11 +108,19 @@ export function loadProgress() {
       base.username = parsed.username.trim().replace(/\s+/g, " ").slice(0, 18);
     }
 
-    // Derive earned unlocks strictly from saved completed run counts
+    // All 7 riders are unlocked immediately (personal records preserved)
     for (const c of CHARACTERS) {
-      if (c.unlockRequirement) {
-        const req = c.unlockRequirement;
-        base.unlocked[c.id] = (base.runs[req.characterId] || 0) >= req.runs;
+      base.unlocked[c.id] = true;
+    }
+
+    // Backfill per-rider highestSteeze from saved leaderboards if not stored yet
+    for (const t of TRACKS) {
+      const entries = base.leaderboards[t.id] || [];
+      for (let i = 0; i < entries.length; i++) {
+        const e = entries[i];
+        if (base.best[e.characterId] && e.styleScore > base.best[e.characterId].highestSteeze) {
+          base.best[e.characterId].highestSteeze = Math.round(e.styleScore);
+        }
       }
     }
 
@@ -149,25 +166,8 @@ export function saveProgress(progress) {
   }
 }
 
-export function isCharacterUnlocked(progress, charId) {
-  const char = getCharacterById(charId);
-  if (!char.unlockRequirement) return true;
-  if (progress.unlockAllDev) return true;
-  return Boolean(progress.unlocked[charId]);
-}
-
-export function getUnlockProgressInfo(progress, charId) {
-  const char = getCharacterById(charId);
-  if (!char.unlockRequirement) {
-    return { current: 0, required: 0, text: "Unlocked by default" };
-  }
-  const req = char.unlockRequirement;
-  const current = Math.min(req.runs, progress.runs[req.characterId] || 0);
-  return {
-    current,
-    required: req.runs,
-    text: `Complete ${req.runs} runs with ${req.characterName} (${current}/${req.runs})`,
-  };
+export function isCharacterUnlocked() {
+  return true;
 }
 
 export function setUsername(progress, rawName) {
@@ -204,10 +204,11 @@ export function recordCompletedRun(
 
   next.runs[charId] = (next.runs[charId] || 0) + 1;
 
-  const prevBest = next.best[charId] || { bestTime: null, bestScore: 0 };
+  const prevBest = next.best[charId] || { bestTime: null, bestScore: 0, highestSteeze: 0 };
   next.best[charId] = {
     bestTime: prevBest.bestTime === null ? time : Math.min(prevBest.bestTime, time),
     bestScore: Math.max(prevBest.bestScore, score),
+    highestSteeze: Math.max(prevBest.highestSteeze || 0, Math.round(styleScore)),
   };
 
   const prevTrack = next.trackBest[trackId] || { topSpeedMph: 0, highestSteeze: 0, fastestTime: null };
@@ -231,27 +232,12 @@ export function recordCompletedRun(
   board.sort((a, b) => b.score - a.score || a.time - b.time);
   next.leaderboards[trackId] = board.slice(0, 60);
 
-  const newlyUnlocked = [];
   for (const c of CHARACTERS) {
-    if (!c.unlockRequirement) continue;
-    const req = c.unlockRequirement;
-    if (!next.unlocked[c.id] && (next.runs[req.characterId] || 0) >= req.runs) {
-      next.unlocked[c.id] = true;
-      newlyUnlocked.push(c);
-    }
+    next.unlocked[c.id] = true;
   }
 
   saveProgress(next);
-  return { progress: next, newlyUnlocked };
-}
-
-export function setUnlockAllDev(progress, enabled) {
-  const next = { ...progress, unlockAllDev: Boolean(enabled) };
-  if (!isCharacterUnlocked(next, next.selectedCharacterId)) {
-    next.selectedCharacterId = CHARACTERS[0].id;
-  }
-  saveProgress(next);
-  return next;
+  return { progress: next, newlyUnlocked: [] };
 }
 
 export function resetAllProgress(keepUsername = "") {
@@ -263,22 +249,12 @@ export function resetAllProgress(keepUsername = "") {
   return fresh;
 }
 
-// Human-friendly progress line for the post-run scorecard
+// Personal-record summary line for the post-run scorecard
 export function getScorecardUnlockNote(progress, activeCharId) {
-  const target = CHARACTERS.find(
-    (c) => c.unlockRequirement && c.unlockRequirement.characterId === activeCharId
-  );
-  if (target) {
-    const req = target.unlockRequirement;
-    const count = progress.runs[activeCharId] || 0;
-    if (progress.unlocked[target.id]) {
-      return `${target.name} unlocked! (${count} runs with ${getCharacterById(activeCharId).name})`;
-    }
-    const clamped = Math.min(req.runs, count);
-    return `${getCharacterById(activeCharId).name} Runs: ${clamped}/${req.runs} toward unlocking ${target.name}`;
-  }
+  const activeChar = getCharacterById(activeCharId);
   const totalRuns = progress.runs[activeCharId] || 0;
-  return `${getCharacterById(activeCharId).name} Completed Runs: ${totalRuns}`;
+  const highestSteeze = progress.best[activeCharId]?.highestSteeze || 0;
+  return `${activeChar.name} · Completed Runs: ${totalRuns} · Highest Steeze: ${highestSteeze.toLocaleString()} pts`;
 }
 
 export async function fetchGlobalLeaderboards() {
