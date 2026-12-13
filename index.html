@@ -30,6 +30,19 @@
       </div>
     </div>
 
+    <!-- Combined Unlock Celebration Modal (shown on returning to Main Menu) -->
+    <div id="unlock-celebration-overlay" class="overlay unlock-celebration-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="unlock-modal-title">
+      <div class="sketch-card unlock-modal-card">
+        <div id="unlock-modal-kicker" class="card-kicker">MILESTONE REACHED · 2 COMPLETED RUNS</div>
+        <h2 id="unlock-modal-title">NEW UNLOCKS!</h2>
+        <p id="unlock-modal-summary" class="overlay-sub"></p>
+        <div id="unlock-modal-list" class="unlock-modal-list"></div>
+        <div class="scorecard-actions">
+          <button id="btn-unlock-dismiss" class="ink-cta" type="button">Awesome!</button>
+        </div>
+      </div>
+    </div>
+
     <!-- Main Menu Landing Page (Pisgah Sketchbook Style) -->
     <section id="main-menu-overlay" class="menu-overlay" role="dialog" aria-label="Main Menu">
       <div class="menu-sheet">
@@ -60,6 +73,7 @@
             <button id="tab-btn-game" class="menu-tab-btn active" type="button" role="tab" aria-selected="true" aria-controls="tab-panel-game">Game</button>
             <button id="tab-btn-controls" class="menu-tab-btn" type="button" role="tab" aria-selected="false" aria-controls="tab-panel-controls">Controls</button>
             <button id="tab-btn-leaderboard" class="menu-tab-btn" type="button" role="tab" aria-selected="false" aria-controls="tab-panel-leaderboard">Leaderboard</button>
+            <button id="tab-btn-replays" class="menu-tab-btn" type="button" role="tab" aria-selected="false" aria-controls="tab-panel-replays">Replays</button>
           </nav>
         </header>
 
@@ -175,12 +189,22 @@
 
         <div id="tab-panel-controls" class="menu-tab-panel hidden" role="tabpanel" aria-labelledby="tab-btn-controls">
           <div class="kb-controls-wrap">
-            <div class="kb-legend">
-              <span class="kb-legend-item"><span class="kb-swatch role-drive"></span>Drive &amp; Hop</span>
-              <span class="kb-legend-item"><span class="kb-swatch role-brake"></span>Brake</span>
-              <span class="kb-legend-item"><span class="kb-swatch role-trick"></span>Pitch &amp; Air Tricks</span>
-              <span class="kb-legend-item"><span class="kb-swatch role-sys"></span>System &amp; Menu</span>
-              <span class="kb-legend-hint">Hover or press any highlighted key to inspect</span>
+            <div class="kb-top-row">
+              <div class="kb-legend">
+                <span class="kb-legend-item"><span class="kb-swatch role-drive"></span>Drive &amp; Hop</span>
+                <span class="kb-legend-item"><span class="kb-swatch role-brake"></span>Brake</span>
+                <span class="kb-legend-item"><span class="kb-swatch role-trick"></span>Pitch &amp; Air Tricks</span>
+                <span class="kb-legend-item"><span class="kb-swatch role-sys"></span>System &amp; Menu</span>
+                <span class="kb-legend-hint">Hover or press any highlighted key to inspect</span>
+              </div>
+
+              <div id="kb-preset-bar" class="kb-preset-bar" role="group" aria-label="Keyboard Control Preset">
+                <button id="btn-preset-default" class="kb-preset-opt active" type="button" data-preset="default" aria-pressed="true">Default</button>
+                <button id="btn-preset-switch" class="kb-pill-switch" type="button" role="switch" aria-checked="false" aria-label="Toggle between Default and Play it Tom's Way keyboard controls">
+                  <span class="kb-pill-thumb" aria-hidden="true"></span>
+                </button>
+                <button id="btn-preset-toms" class="kb-preset-opt" type="button" data-preset="toms-way" aria-pressed="false">Play it Tom&apos;s Way</button>
+              </div>
             </div>
 
             <div class="kb-deck">
@@ -283,6 +307,22 @@
             <button id="btn-lb-refresh" class="dev-btn" type="button" title="Refresh global leaderboard">Refresh</button>
           </div>
           <div id="leaderboard-sections" class="leaderboard-grid"></div>
+        </div>
+
+        <div id="tab-panel-replays" class="menu-tab-panel hidden" role="tabpanel" aria-labelledby="tab-btn-replays">
+          <div class="replays-toolbar">
+            <div class="replays-toolbar-left">
+              <span id="replays-status-pill" class="lb-status-pill">Saved Replays</span>
+              <div id="replays-filter-bar" class="replays-filter-bar" role="group" aria-label="Filter replays by trail">
+                <button type="button" class="replays-filter-btn active" data-track="all">All Trails</button>
+                <button type="button" class="replays-filter-btn" data-track="basmati-peak-ridge">Jasmine</button>
+                <button type="button" class="replays-filter-btn" data-track="blueslick">Blueslick</button>
+                <button type="button" class="replays-filter-btn" data-track="soamer-limpson">Soamer</button>
+              </div>
+            </div>
+            <button id="btn-replays-refresh" class="dev-btn" type="button" title="Refresh saved replays">Refresh</button>
+          </div>
+          <div id="replays-list" class="replays-table-wrap"></div>
         </div>
       </div>
     </section>
@@ -401,8 +441,10 @@
         <p id="crash-subtitle">Pending combo lost in the rhododendrons.</p>
         <div class="scorecard-actions">
           <button id="btn-crash-restart" class="ink-cta" type="button">Restart Run <kbd>R</kbd></button>
+          <button id="btn-crash-share" class="ink-share-btn" type="button">Save Replay</button>
           <button id="btn-crash-menu" class="ink-secondary-btn" type="button">Menu <kbd>M</kbd></button>
         </div>
+        <div id="crash-share-status" class="share-status-msg hidden" aria-live="polite"></div>
       </div>
     </div>
 
@@ -435,7 +477,41 @@
         <div id="final-unlock-progress" class="final-unlock-progress"></div>
         <div class="scorecard-actions">
           <button id="btn-play-again" class="ink-cta" type="button">Play Again <kbd>R</kbd></button>
+          <button id="btn-finish-share" class="ink-share-btn" type="button">Save Replay</button>
           <button id="btn-finish-menu" class="ink-secondary-btn" type="button">Main Menu <kbd>M</kbd></button>
+        </div>
+        <div id="finish-share-status" class="share-status-msg hidden" aria-live="polite"></div>
+      </div>
+    </div>
+
+    <!-- Replay Mode Read-Only HUD -->
+    <div id="replay-hud" class="replay-hud hidden" aria-label="Replay Controls">
+      <div class="replay-hud-top">
+        <span class="replay-badge">REPLAY</span>
+        <span id="replay-hud-meta" class="replay-meta">TrailRipper · Neighborhood Dad Tom · Jasmine Peak Ridge</span>
+        <span id="replay-hud-time" class="replay-time">00:00.00 / 00:00.00</span>
+      </div>
+      <div class="replay-progress-track" aria-hidden="true">
+        <div id="replay-progress-fill" class="replay-progress-fill"></div>
+      </div>
+      <div class="replay-hud-actions">
+        <button id="btn-replay-toggle" class="replay-ctrl-btn" type="button">Pause</button>
+        <button id="btn-replay-restart" class="replay-ctrl-btn" type="button">Restart</button>
+        <button id="btn-replay-copy" class="replay-ctrl-btn" type="button">Copy Link</button>
+        <button id="btn-replay-play" class="replay-ctrl-btn replay-play-cta" type="button">Play This Run</button>
+        <button id="btn-replay-menu" class="replay-ctrl-btn" type="button">Menu</button>
+      </div>
+      <div id="replay-hud-status" class="share-status-msg hidden" aria-live="polite"></div>
+    </div>
+
+    <!-- Replay Fetch / Error Modal -->
+    <div id="replay-loading-overlay" class="overlay hidden" role="dialog" aria-live="polite">
+      <div class="sketch-card replay-loading-card">
+        <div class="card-kicker">TSUGA FLOW MTB · RUN REPLAY</div>
+        <h2 id="replay-loading-title">Loading Replay…</h2>
+        <p id="replay-loading-msg" class="overlay-sub">Fetching trail telemetry from Cloudflare.</p>
+        <div class="scorecard-actions">
+          <button id="btn-replay-loading-menu" class="ink-cta hidden" type="button">Go to Main Menu</button>
         </div>
       </div>
     </div>

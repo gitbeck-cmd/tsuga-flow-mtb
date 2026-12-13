@@ -758,7 +758,7 @@ kbd {
 .kb-controls-wrap {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
   margin-bottom: 4px;
 }
 
@@ -2613,4 +2613,746 @@ kbd {
       rgba(215, 206, 187, 0.55) 100%
     );
   }
+}
+
+
+/* ==========================================================================
+   Shareable Run Replays — Replays Tab, Leaderboard Watch & Replay Mode HUD
+   ========================================================================== */
+
+.ink-share-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 9px 15px;
+  border: 2px solid var(--ink);
+  border-radius: 7px 10px 6px 9px;
+  background: rgba(198, 139, 89, 0.24);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  cursor: pointer;
+  box-shadow: 2.5px 2.5px 0 rgba(30, 30, 30, 0.85);
+  transition: transform 0.1s ease, background 0.12s ease;
+}
+
+.ink-share-btn:hover:not(:disabled) {
+  background: rgba(198, 139, 89, 0.42);
+  transform: translate(-1px, -1px);
+}
+
+.ink-share-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.ink-share-btn.is-saved {
+  background: rgba(58, 90, 64, 0.22);
+  color: var(--forest);
+  border-color: var(--forest);
+  opacity: 1;
+}
+
+.share-status-msg {
+  margin-top: 8px;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--forest);
+  text-align: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.share-status-msg.is-error {
+  color: #9B2C2C;
+}
+
+.share-status-inline-btn {
+  padding: 2px 8px;
+  border: 1.5px solid var(--ink);
+  border-radius: 5px;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  box-shadow: 1.5px 1.5px 0 rgba(30, 30, 30, 0.78);
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.share-status-inline-btn:hover {
+  background: var(--forest);
+  color: var(--paper);
+}
+
+/* Compact Watch button inside Leaderboard rows */
+.lb-watch-cell {
+  width: 48px;
+  text-align: right;
+  padding-left: 2px !important;
+}
+
+.lb-watch-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 7px;
+  border: 1.5px solid var(--ink);
+  border-radius: 5px;
+  background: rgba(58, 90, 64, 0.14);
+  color: var(--forest);
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.lb-watch-btn:hover {
+  background: var(--forest);
+  color: var(--paper);
+}
+
+/* Replays Tab */
+.replays-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+
+.replays-toolbar-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.replays-filter-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.replays-filter-btn {
+  padding: 3px 9px;
+  border: 1.5px solid rgba(30, 30, 30, 0.45);
+  border-radius: 6px;
+  background: rgba(247, 245, 238, 0.85);
+  color: var(--ink-soft);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+
+.replays-filter-btn:hover {
+  color: var(--ink);
+  border-color: var(--ink);
+}
+
+.replays-filter-btn.active {
+  background: var(--forest);
+  color: var(--paper);
+  border-color: var(--ink);
+}
+
+.replays-table-wrap {
+  border: 2px solid var(--ink);
+  border-radius: 9px 12px 8px 11px;
+  background: rgba(247, 245, 238, 0.88);
+  box-shadow: 3px 3px 0 rgba(30, 30, 30, 0.8);
+  max-height: 445px;
+  overflow-y: auto;
+  overflow-x: auto;
+}
+
+.replays-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.replays-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #EFEAE0;
+  border-bottom: 2px solid var(--ink);
+  padding: 7px 8px;
+  text-align: left;
+  font-size: 10px;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ink-soft);
+  white-space: nowrap;
+}
+
+.replays-table th.num,
+.replays-table td.num {
+  text-align: right;
+  font-family: "Consolas", "Courier New", monospace;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.replays-table th.replays-actions-head {
+  text-align: right;
+}
+
+.replays-sort-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 5px;
+  border: 1.5px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  text-transform: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+  transition: color 0.12s ease, background 0.12s ease, border-color 0.12s ease;
+}
+
+.replays-table th.num .replays-sort-btn {
+  justify-content: flex-end;
+}
+
+.replays-sort-btn:hover {
+  color: var(--ink);
+  background: rgba(58, 90, 64, 0.12);
+  border-color: rgba(30, 30, 30, 0.25);
+}
+
+.replays-sort-btn.active {
+  color: var(--forest);
+  background: rgba(58, 90, 64, 0.14);
+  border-color: rgba(58, 90, 64, 0.45);
+}
+
+.replays-sort-btn.active .lb-sort-arrow {
+  opacity: 1;
+}
+
+.replays-row td {
+  padding: 6px 8px;
+  border-bottom: 1px dashed rgba(30, 30, 30, 0.16);
+  vertical-align: middle;
+}
+
+.replays-row:nth-child(even) {
+  background: rgba(111, 78, 55, 0.04);
+}
+
+.replays-row:hover {
+  background: rgba(58, 90, 64, 0.09);
+}
+
+.replays-row td.replays-sorted-col {
+  background: rgba(58, 90, 64, 0.06);
+  font-weight: 900;
+}
+
+.replays-player-cell {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.replays-player-name {
+  font-weight: 900;
+  color: var(--ink);
+}
+
+.replays-char-cell,
+.replays-col-trail {
+  font-weight: 700;
+  color: var(--ink-soft);
+}
+
+.replays-score-val {
+  font-weight: 900;
+  color: var(--ink);
+}
+
+.replays-date-cell {
+  font-size: 11px;
+  color: var(--ink-soft);
+}
+
+.replays-pill-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.replay-pill {
+  padding: 1.5px 5px;
+  border: 1.4px solid var(--ink);
+  border-radius: 4px;
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  line-height: 1.15;
+}
+
+.replay-pill.is-finished {
+  background: rgba(58, 90, 64, 0.16);
+  color: var(--forest);
+}
+
+.replay-pill.is-crashed {
+  background: rgba(155, 44, 44, 0.15);
+  color: #9B2C2C;
+}
+
+.replay-pill.is-lb {
+  background: rgba(198, 139, 89, 0.25);
+  color: #7A471A;
+}
+
+.replays-actions-cell {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.replay-watch-btn {
+  padding: 4px 9px;
+  border: 1.8px solid var(--ink);
+  border-radius: 5px;
+  background: var(--forest);
+  color: var(--paper);
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+
+.replay-watch-btn:hover {
+  filter: brightness(1.08);
+}
+
+.replay-copy-btn {
+  padding: 4px 8px;
+  border: 1.8px solid var(--ink);
+  border-radius: 5px;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.replay-copy-btn:hover {
+  background: rgba(198, 139, 89, 0.22);
+}
+
+.replays-empty {
+  padding: 36px 20px;
+  text-align: center;
+  color: var(--ink-soft);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+/* Replay Mode Minimal Bottom HUD */
+.replay-hud {
+  position: absolute;
+  left: 50%;
+  bottom: max(14px, env(safe-area-inset-bottom, 0px) + 10px);
+  transform: translateX(-50%);
+  z-index: 26;
+  width: min(680px, calc(100% - 28px));
+  padding: 9px 13px;
+  border: 2.2px solid var(--ink);
+  border-radius: 10px 12px 9px 11px;
+  background: rgba(247, 245, 238, 0.94);
+  box-shadow: 4px 4px 0 rgba(30, 30, 30, 0.85);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.replay-hud-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+}
+
+.replay-badge {
+  padding: 2px 7px;
+  border: 1.5px solid var(--ink);
+  border-radius: 5px;
+  background: #A63D2D;
+  color: var(--paper);
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  flex-shrink: 0;
+}
+
+.replay-meta {
+  font-weight: 800;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+}
+
+.replay-time {
+  font-family: "Consolas", "Courier New", monospace;
+  font-size: 12px;
+  font-weight: 900;
+  color: var(--ink-soft);
+  flex-shrink: 0;
+}
+
+.replay-progress-track {
+  width: 100%;
+  height: 7px;
+  border: 1.5px solid var(--ink);
+  border-radius: 99px;
+  background: rgba(111, 78, 55, 0.14);
+  overflow: hidden;
+}
+
+.replay-progress-fill {
+  height: 100%;
+  width: 0%;
+  background: var(--forest);
+  transition: width 0.06s linear;
+}
+
+.replay-hud-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.replay-ctrl-btn {
+  padding: 6px 11px;
+  border: 1.8px solid var(--ink);
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  box-shadow: 2px 2px 0 rgba(30, 30, 30, 0.78);
+}
+
+.replay-ctrl-btn:hover {
+  background: rgba(198, 139, 89, 0.22);
+}
+
+.replay-play-cta {
+  background: var(--forest);
+  color: var(--paper);
+}
+
+.replay-play-cta:hover {
+  background: #2F4B35;
+}
+
+.replay-loading-card {
+  max-width: 400px;
+  text-align: center;
+}
+
+@media (max-width: 900px), (pointer: coarse) {
+  .replays-table-wrap {
+    max-height: 345px;
+  }
+  .replays-table {
+    font-size: 11px;
+  }
+  .replays-table thead th,
+  .replays-row td {
+    padding: 5px 6px;
+  }
+  .replay-hud {
+    padding: 7px 10px;
+    gap: 5px;
+  }
+  .replay-ctrl-btn {
+    padding: 5px 8px;
+    font-size: 10.5px;
+  }
+}
+
+@media (max-width: 680px) {
+  .replays-col-trail {
+    display: none;
+  }
+}
+
+
+/* ==========================================================================
+   Desktop Keyboard Control Preset Toggle ("Default" vs. "Play it Tom's Way")
+   ========================================================================== */
+
+.kb-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.kb-top-row .kb-legend {
+  justify-content: flex-start;
+}
+
+.kb-preset-bar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.kb-preset-opt {
+  border: none;
+  background: transparent;
+  padding: 2px 3px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  color: #6E6D69;
+  cursor: pointer;
+  transition: color 0.14s ease;
+}
+
+.kb-preset-opt:hover {
+  color: #1E1E1E;
+}
+
+.kb-preset-opt.active {
+  color: #141414;
+  font-weight: 900;
+}
+
+.kb-pill-switch {
+  position: relative;
+  width: 46px;
+  height: 24px;
+  padding: 0;
+  border: 2px solid #1E1E1E;
+  border-radius: 999px;
+  background: #D6D5D0;
+  box-shadow: 2px 2px 0 rgba(30, 30, 30, 0.78);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.18s ease;
+}
+
+.kb-pill-switch:hover {
+  background: #C8C7C1;
+}
+
+.kb-pill-switch.is-toms-way {
+  background: #2C2C2C;
+}
+
+.kb-pill-switch.is-toms-way:hover {
+  background: #1E1E1E;
+}
+
+.kb-pill-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #1E1E1E;
+  border: 1.5px solid #1E1E1E;
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), background 0.18s ease, border-color 0.18s ease;
+}
+
+.kb-pill-switch.is-toms-way .kb-pill-thumb {
+  transform: translateX(22px);
+  background: #F5F4F0;
+  border-color: #F5F4F0;
+}
+
+.is-touch-device .kb-preset-bar {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .kb-preset-bar {
+    display: none;
+  }
+}
+
+
+/* ==========================================================================
+   Completed-Runs Progression: Carousel Locks, Trail Locks & Unlock Modal
+   ========================================================================== */
+
+.slot-lock-badge {
+  position: absolute;
+  left: 30.7%;
+  transform: translate(-50%, -50%);
+  z-index: 4;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: rgba(247, 245, 238, 0.96);
+  border: 2px solid var(--ink);
+  box-shadow: 2px 2px 0 rgba(30, 30, 30, 0.85);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink);
+}
+
+.turntable-slot.is-locked .slot-lock-badge {
+  display: flex;
+}
+
+.turntable-slot.is-locked .char-preview-svg {
+  filter: grayscale(0.78) brightness(0.92);
+  opacity: 0.84;
+}
+
+.turntable-dot.is-locked {
+  border-color: rgba(30, 30, 30, 0.45);
+  background: rgba(111, 78, 55, 0.22);
+}
+
+.dossier-lock-banner {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 6px 0 8px;
+  padding: 7px 10px;
+  border: 2px solid var(--ink);
+  border-radius: 7px 9px 6px 8px;
+  background: rgba(111, 78, 55, 0.14);
+  font-size: 12px;
+  font-weight: 900;
+  color: var(--ink);
+}
+
+.track-lock-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  padding: 5px 8px;
+  border: 1.5px dashed rgba(30, 30, 30, 0.48);
+  border-radius: 6px;
+  background: rgba(111, 78, 55, 0.1);
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.ink-cta:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+  pointer-events: none;
+  box-shadow: 2px 2px 0 rgba(30, 30, 30, 0.45);
+}
+
+.unlock-celebration-overlay {
+  z-index: 60;
+}
+
+.unlock-modal-card {
+  max-width: 460px;
+  text-align: center;
+}
+
+.unlock-modal-card h2 {
+  color: var(--forest);
+  font-size: 26px;
+  margin-bottom: 6px;
+}
+
+.unlock-modal-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 14px 0 18px;
+}
+
+.unlock-item-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border: 2px solid var(--ink);
+  border-radius: 8px 10px 7px 9px;
+  background: rgba(247, 245, 238, 0.96);
+  box-shadow: 2.5px 2.5px 0 rgba(30, 30, 30, 0.8);
+  text-align: left;
+}
+
+.unlock-item-name {
+  font-size: 14px;
+  font-weight: 900;
+  color: var(--ink);
+}
+
+.unlock-item-type {
+  padding: 2px 7px;
+  border: 1.5px solid var(--ink);
+  border-radius: 5px;
+  font-size: 10px;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  flex-shrink: 0;
+}
+
+.unlock-item-type.is-rider {
+  background: rgba(58, 90, 64, 0.18);
+  color: var(--forest);
+}
+
+.unlock-item-type.is-trail {
+  background: rgba(198, 139, 89, 0.28);
+  color: #7A471A;
 }

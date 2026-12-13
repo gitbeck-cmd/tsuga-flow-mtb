@@ -75,11 +75,13 @@ export const AIR_TRICKS = [
 
 const TRICK_WINDUP_SEC = 0.1;
 const TRICK_RECOVER_SEC = 0.18;
+// Diminishing point scale for chaining multiple Q/E air tricks in a single jump (unlimited tricks, no score inflation)
+const AIR_TRICK_CHAIN_DECAY = [1.0, 0.55, 0.25, 0.1];
 
 export const AIR_TRICK_TIERS = [
-  { id: "weak", label: "WEAK SAUCE", minHold: 0.0, scoreMult: 1.0, ampScale: 0.58, color: "#3A5A40" },
+  { id: "weak", label: "WEAK SAUCE", minHold: 0.0, scoreMult: 0.45, ampScale: 0.58, color: "#3A5A40" },
   { id: "solid", label: "SOLID", minHold: 0.3, scoreMult: 1.75, ampScale: 0.88, color: "#C68B59" },
-  { id: "huge", label: "HUGE", minHold: 0.68, scoreMult: 2.8, ampScale: 1.24, color: "#A63D2D" },
+  { id: "huge", label: "HUGE", minHold: 0.68, scoreMult: 2.9, ampScale: 1.24, color: "#A63D2D" },
 ];
 
 export function getTrickTierForHold(effectiveHoldTime) {
@@ -434,6 +436,8 @@ export function createBike(world, spawnX, rawSpawnY, character = CHARACTERS[0], 
       effectiveHoldTime: 0,
       currentScore: 0,
       prevKeyHeld: false,
+      tricksThisJump: 0,
+      retriggerCooldown: 0,
       releasedTricks: [],
       completedTricks: [],
     },
@@ -1257,6 +1261,11 @@ export function createBike(world, spawnX, rawSpawnY, character = CHARACTERS[0], 
     const trickSpeed = phys.trickSpeedMult || 1.0;
 
     if (airborne) {
+      const getChainDecay = () => {
+        const idx = Math.max(0, at.tricksThisJump - 1);
+        return AIR_TRICK_CHAIN_DECAY[Math.min(idx, AIR_TRICK_CHAIN_DECAY.length - 1)];
+      };
+
       const startNewTrick = () => {
         const pool = AIR_TRICKS.filter((t) => t.id !== at.lastTrickId);
         const chosen = pool[Math.floor(Math.random() * pool.length)] || AIR_TRICKS[0];
@@ -1268,7 +1277,11 @@ export function createBike(world, spawnX, rawSpawnY, character = CHARACTERS[0], 
         at.amplitude = 0;
         at.holdTime = 0;
         at.effectiveHoldTime = 0;
-        at.currentScore = chosen.basePoints;
+        at.tricksThisJump += 1;
+        at.currentScore = Math.max(
+          15,
+          Math.round(chosen.basePoints * AIR_TRICK_TIERS[0].scoreMult * getChainDecay())
+        );
       };
       const queueRelease = () => {
         if (!at.trick) return;
@@ -1327,9 +1340,13 @@ export function createBike(world, spawnX, rawSpawnY, character = CHARACTERS[0], 
           at.effectiveHoldTime += dt * trickSpeed;
           at.tier = getTrickTierForHold(at.effectiveHoldTime);
           at.amplitude += (at.tier.ampScale - at.amplitude) * Math.min(1, dt * 11);
-          at.currentScore = Math.round(
-            at.trick.basePoints * at.tier.scoreMult +
-              at.holdTime * at.trick.holdRate * at.tier.scoreMult
+          at.currentScore = Math.max(
+            15,
+            Math.round(
+              (at.trick.basePoints * at.tier.scoreMult +
+                at.holdTime * at.trick.holdRate * at.tier.scoreMult) *
+                getChainDecay()
+            )
           );
         } else {
           queueRelease();
@@ -1337,7 +1354,7 @@ export function createBike(world, spawnX, rawSpawnY, character = CHARACTERS[0], 
         }
       } else if (at.phase === "recovering") {
         if (trickHeld && !at.prevKeyHeld) {
-          // Chain seamlessly into a second trick in the same jump!
+          // Allow chaining as many tricks as desired in one jump (with diminishing points!)
           finalizeRecoveredTrick();
           startNewTrick();
         } else {
@@ -1353,7 +1370,10 @@ export function createBike(world, spawnX, rawSpawnY, character = CHARACTERS[0], 
       const bailMsg = at.trick ? at.trick.bailReason : "Landed mid-trick!";
       at.releasedTricks = [];
       at.completedTricks = [];
+      at.tricksThisJump = 0;
       triggerRagdoll(bailMsg);
+    } else {
+      at.tricksThisJump = 0;
     }
 
     at.prevKeyHeld = trickHeld;

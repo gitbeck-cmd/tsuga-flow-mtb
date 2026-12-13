@@ -5,6 +5,7 @@ import { createLevel } from "./level.js";
 import { createBike, AIR_TRICKS } from "./bike.js";
 import { createRenderer } from "./renderer.js";
 import { createAudioEngine } from "./audio.js";
+import { createReplayRecorder, createReplayPlayer } from "./replay.js";
 import {
   CHARACTERS,
   TRACKS,
@@ -23,6 +24,20 @@ import {
   submitGlobalRun,
   mergeGlobalLeaderboards,
   sanitizeLeaderboardList,
+  wouldQualifyForLeaderboard,
+  uploadReplay,
+  fetchReplaysIndex,
+  fetchReplayById,
+  saveLocalReplay,
+  loadControlPreset,
+  saveControlPreset,
+  getCompletedRuns,
+  isCharacterUnlocked,
+  isTrackUnlocked,
+  getRunsNeeded,
+  formatRunsRemaining,
+  getPendingUnlocks,
+  markUnlocksAnnounced,
 } from "./storage.js";
 
 const { Body, Engine, Events } = window.Matter;
@@ -73,19 +88,33 @@ const elUsernameOverlay = document.getElementById("username-overlay");
 const elUsernameForm = document.getElementById("username-form");
 const elUsernameInput = document.getElementById("username-input");
 const elUsernameError = document.getElementById("username-error");
+const elUnlockCelebrationOverlay = document.getElementById("unlock-celebration-overlay");
+const elUnlockModalKicker = document.getElementById("unlock-modal-kicker");
+const elUnlockModalSummary = document.getElementById("unlock-modal-summary");
+const elUnlockModalList = document.getElementById("unlock-modal-list");
+const btnUnlockDismiss = document.getElementById("btn-unlock-dismiss");
 const elMenuPlayerName = document.getElementById("menu-player-name");
 const btnSwitchUser = document.getElementById("btn-switch-user");
 const tabBtnGame = document.getElementById("tab-btn-game");
 const tabBtnControls = document.getElementById("tab-btn-controls");
 const tabBtnLeaderboard = document.getElementById("tab-btn-leaderboard");
+const tabBtnReplays = document.getElementById("tab-btn-replays");
 const tabPanelGame = document.getElementById("tab-panel-game");
 const tabPanelControls = document.getElementById("tab-panel-controls");
 const tabPanelLeaderboard = document.getElementById("tab-panel-leaderboard");
+const tabPanelReplays = document.getElementById("tab-panel-replays");
 const elKbDetailTitle = document.getElementById("kb-detail-title");
 const elKbDetailDesc = document.getElementById("kb-detail-desc");
+const btnPresetDefault = document.getElementById("btn-preset-default");
+const btnPresetSwitch = document.getElementById("btn-preset-switch");
+const btnPresetToms = document.getElementById("btn-preset-toms");
 const elLbStatusPill = document.getElementById("lb-status-pill");
 const btnLbRefresh = document.getElementById("btn-lb-refresh");
 const elLeaderboardSections = document.getElementById("leaderboard-sections");
+const elReplaysStatusPill = document.getElementById("replays-status-pill");
+const elReplaysFilterBar = document.getElementById("replays-filter-bar");
+const btnReplaysRefresh = document.getElementById("btn-replays-refresh");
+const elReplaysList = document.getElementById("replays-list");
 const elGameStepRider = document.getElementById("game-step-rider");
 const elGameStepTrail = document.getElementById("game-step-trail");
 const elTurntableStage = document.getElementById("turntable-stage");
@@ -124,9 +153,27 @@ const iconSoundOn = document.getElementById("icon-sound-on");
 const iconSoundOff = document.getElementById("icon-sound-off");
 const btnRestart = document.getElementById("btn-restart");
 const btnCrashRestart = document.getElementById("btn-crash-restart");
+const btnCrashShare = document.getElementById("btn-crash-share");
+const elCrashShareStatus = document.getElementById("crash-share-status");
 const btnCrashMenu = document.getElementById("btn-crash-menu");
 const btnPlayAgain = document.getElementById("btn-play-again");
+const btnFinishShare = document.getElementById("btn-finish-share");
+const elFinishShareStatus = document.getElementById("finish-share-status");
 const btnFinishMenu = document.getElementById("btn-finish-menu");
+const elReplayHud = document.getElementById("replay-hud");
+const elReplayHudMeta = document.getElementById("replay-hud-meta");
+const elReplayHudTime = document.getElementById("replay-hud-time");
+const elReplayProgressFill = document.getElementById("replay-progress-fill");
+const btnReplayToggle = document.getElementById("btn-replay-toggle");
+const btnReplayRestart = document.getElementById("btn-replay-restart");
+const btnReplayCopy = document.getElementById("btn-replay-copy");
+const btnReplayPlay = document.getElementById("btn-replay-play");
+const btnReplayMenu = document.getElementById("btn-replay-menu");
+const elReplayHudStatus = document.getElementById("replay-hud-status");
+const elReplayLoadingOverlay = document.getElementById("replay-loading-overlay");
+const elReplayLoadingTitle = document.getElementById("replay-loading-title");
+const elReplayLoadingMsg = document.getElementById("replay-loading-msg");
+const btnReplayLoadingMenu = document.getElementById("btn-replay-loading-menu");
 const btnFullscreenMenu = document.getElementById("btn-fullscreen-menu");
 const btnFullscreenHud = document.getElementById("btn-fullscreen-hud");
 const elMobileControls = document.getElementById("mobile-controls");
@@ -165,6 +212,7 @@ if (isTouchDevice) {
 
 // Progression & Active Rider / Track Selection
 let progress = loadProgress();
+let controlPreset = loadControlPreset();
 let activeCharacter = getCharacterById(progress.selectedCharacterId);
 let activeTrack = getTrackById(progress.selectedTrackId);
 
@@ -232,7 +280,7 @@ let engine = null;
 let level = null;
 let bike = null;
 
-let gameState = "ready"; // 'ready' | 'riding' | 'crashed' | 'finished'
+let gameState = "ready"; // 'ready' | 'riding' | 'crashed' | 'finished' | 'menu' | 'replay'
 let runTimer = 0;
 let styleScore = 0;
 let runPeakSpeedMph = 0;
@@ -242,6 +290,17 @@ let trickConfirmTimer = 0;
 let stageTrickStats = {};
 let stageFlipStats = { backflip: {}, frontflip: {} };
 let clearedBerms = new Set();
+
+const replayRecorder = createReplayRecorder();
+let lastRunMeta = null;
+let lastRunReplayId = null;
+let lastRunUploadPromise = null;
+let activeReplayPlayer = null;
+let activeReplayRecord = null;
+let replaysIndex = [];
+let replaysMode = "local"; // "local" | "syncing" | "global"
+let replaysFilterTrack = "all";
+let replaysSort = { by: "created_at", dir: "desc" };
 
 let particles = [];
 let popups = [];
@@ -294,6 +353,9 @@ function addPopup(x, y, text, isBail = false, color = null) {
     maxLife: 1.55,
     tilt: (Math.random() - 0.5) * 0.14,
   });
+  if (gameState === "riding" || gameState === "ready") {
+    replayRecorder.recordPopup(x, y, text);
+  }
 }
 
 function hideTrickConfirm() {
@@ -312,6 +374,9 @@ function showTrickConfirm({ levelText, trickText, ptsText, tierClass = "tier-wea
   void elTrickConfirm.offsetWidth; // force keyframe restart reliably on back-to-back tricks
   elTrickConfirm.style.animation = "";
   trickConfirmTimer = 1.9;
+  if (gameState === "riding") {
+    replayRecorder.recordConfirm(levelText, trickText, ptsText, tierClass);
+  }
 }
 
 function spawnDirtParticles(x, y, vx, vy, count = 4, color = "#6F4E37") {
@@ -367,11 +432,41 @@ function spawnFinishBurst(x, y) {
   }
 }
 
-function getComboDisplayData(entries) {
-  const count = entries.length;
-  const base = entries.reduce((s, t) => s + t.points, 0);
+// Balanced combo scoring: Weak Sauce tricks add flat points without boosting the combo multiplier;
+// at most 2 Q/E air tricks count toward the combo multiplier per sequence while Flips & Manuals stack up to 3.0x max.
+function computeComboScore(entries) {
+  const list = Array.isArray(entries) ? entries : [];
+  const base = list.reduce((s, t) => s + (t.points || 0), 0);
+  let qualifyingCount = 0;
+  let airTrickMultCount = 0;
+  for (let i = 0; i < list.length; i++) {
+    const t = list[i];
+    if (t.tierId === "weak") continue;
+    const isQeAirTrick = Boolean(t.trickId && t.trickId !== "manual" && t.trickId !== "nose-manual");
+    if (isQeAirTrick) {
+      if (airTrickMultCount >= 2) continue;
+      airTrickMultCount++;
+    }
+    qualifyingCount++;
+  }
+  const mult = qualifyingCount >= 2 ? Math.min(3.0, 1.0 + (qualifyingCount - 1) * 0.5) : 1.0;
+  const multLabel = Number.isInteger(mult) ? `${mult}×` : `${mult.toFixed(1)}×`;
   const steezeMult = activeCharacter ? activeCharacter.steezeMult : 1.0;
-  const total = Math.round(base * Math.max(1, count) * steezeMult);
+  const total = Math.round(base * mult * steezeMult);
+  return {
+    count: list.length,
+    qualifyingCount,
+    base,
+    mult,
+    multLabel,
+    steezeMult,
+    total,
+  };
+}
+
+function getComboDisplayData(entries) {
+  const { count, qualifyingCount, base, mult, multLabel, steezeMult, total } =
+    computeComboScore(entries);
   const steezeTag = steezeMult !== 1 ? ` · ${steezeMult}×` : "";
   const ptsText = `+${total.toLocaleString()} PTS${steezeTag}`;
 
@@ -395,7 +490,10 @@ function getComboDisplayData(entries) {
 
   return {
     count,
+    qualifyingCount,
     base,
+    mult,
+    multLabel,
     steezeMult,
     total,
     steezeTag,
@@ -457,8 +555,11 @@ function announceAirEpisodeProgress(fx, fy) {
 
   if (entries.length >= 2) {
     const combo = getComboDisplayData(entries);
+    const levelHeadline =
+      combo.mult > 1 ? `COMBO TRICK ${combo.multLabel}!` : "COMBO TRICK!";
+    const popupPrefix = combo.mult > 1 ? `COMBO ${combo.multLabel}!` : "COMBO!";
     showTrickConfirm({
-      levelText: `COMBO TRICK ×${combo.count}!`,
+      levelText: levelHeadline,
       trickText: combo.headline,
       ptsText: combo.ptsText,
       tierClass: `tier-${combo.highestTier} is-combo`,
@@ -466,7 +567,7 @@ function announceAirEpisodeProgress(fx, fy) {
     addPopup(
       fx,
       fy - 82,
-      `COMBO ×${combo.count}! ${combo.headline} (+${combo.total})`,
+      `${popupPrefix} ${combo.headline} (+${combo.total})`,
       false,
       combo.popupColor
     );
@@ -490,21 +591,16 @@ function announceAirEpisodeProgress(fx, fy) {
 }
 
 function getPendingTotal() {
-  const base = trickState.pendingTricks.reduce((s, t) => s + t.points, 0);
-  const mult = Math.max(1, trickState.pendingTricks.length);
-  const steezeMult = activeCharacter ? activeCharacter.steezeMult : 1.0;
-  return {
-    base,
-    mult,
-    steezeMult,
-    total: Math.round(base * mult * steezeMult),
-  };
+  return computeComboScore(trickState.pendingTricks);
 }
 
 function bankPendingTricks(fx, fy) {
   if (trickState.pendingTricks.length === 0) return;
-  const { total, mult } = getPendingTotal();
+  const { total } = getPendingTotal();
   styleScore += total;
+  if (gameState === "riding") {
+    replayRecorder.recordScore(styleScore);
+  }
 
   // Record per-trick Weak/Solid/Huge + individual Multi-Flip breakdown
   for (const t of trickState.pendingTricks) {
@@ -550,8 +646,11 @@ function bankPendingTricks(fx, fy) {
     );
   } else {
     const combo = getComboDisplayData(trickState.pendingTricks);
+    const levelHeadline =
+      combo.mult > 1 ? `COMBO TRICK ${combo.multLabel}!` : "COMBO TRICK!";
+    const popupPrefix = combo.mult > 1 ? `COMBO ${combo.multLabel}!` : "COMBO!";
     showTrickConfirm({
-      levelText: `COMBO TRICK ×${mult}!`,
+      levelText: levelHeadline,
       trickText: combo.headline,
       ptsText: combo.ptsText,
       tierClass: `tier-${combo.highestTier} is-combo`,
@@ -559,7 +658,7 @@ function bankPendingTricks(fx, fy) {
     addPopup(
       fx,
       fy - 86,
-      `COMBO ×${mult}! ${combo.headline} (+${total})`,
+      `${popupPrefix} ${combo.headline} (+${total})`,
       false,
       combo.popupColor
     );
@@ -575,12 +674,14 @@ function bankPendingTricks(fx, fy) {
 const MANUAL_MIN_TIME = 0.5;
 const MANUAL_MIN_GROUND = 0.18;
 const MANUAL_DROP_GRACE = 0.6;
+const NOSE_MANUAL_OTB_AFTER_HUGE = 3.0; // Pitch over the bars 3s after reaching Huge Nose Manual
 
 const MANUAL_TIERS = [
   { id: "weak", label: "WEAK SAUCE", minTime: 0.5, scoreMult: 1.0, color: "#3A5A40" },
   { id: "solid", label: "SOLID", minTime: 1.4, scoreMult: 1.65, color: "#C68B59" },
   { id: "huge", label: "HUGE", minTime: 2.6, scoreMult: 2.5, color: "#A63D2D" },
 ];
+const NOSE_MANUAL_OTB_TIME = MANUAL_TIERS[2].minTime + NOSE_MANUAL_OTB_AFTER_HUGE;
 
 function getManualTierForTime(totalTime) {
   let chosen = MANUAL_TIERS[0];
@@ -857,6 +958,27 @@ function updateTricks(dt, slopeAngle = 0) {
     }
   }
 
+  // Over-the-bars (OTB) crash if a Nose Manual is held 3s past Huge Nose Manual
+  if (
+    trickState.manualMode === "nose-manual" &&
+    trickState.manualActive &&
+    trickState.manualTotalTime >= NOSE_MANUAL_OTB_TIME &&
+    !st.crashed
+  ) {
+    trickState.manualMode = "none";
+    trickState.manualActive = false;
+    trickState.manualTotalTime = 0;
+    trickState.manualGroundTime = 0;
+    trickState.manualAirGap = 0;
+    bike.triggerRagdoll("Pitched over the bars on a Nose Manual!");
+    Body.setAngularVelocity(st.frame, Body.getAngularVelocity(st.frame) + 0.14);
+    const tv = Body.getVelocity(st.riderTorso);
+    Body.setVelocity(st.riderTorso, { x: tv.x + 3.6, y: tv.y - 3.4 });
+    const hv = Body.getVelocity(st.riderHead);
+    Body.setVelocity(st.riderHead, { x: hv.x + 4.0, y: hv.y - 3.6 });
+    return;
+  }
+
   // Combo bank timer countdown when riding on trail (don't stall on single-wheel chop)
   if (trickState.comboChainTimer > 0 && anyTouch && !trickState.manualActive) {
     trickState.comboChainTimer -= dt;
@@ -906,7 +1028,18 @@ function updateLiveTrickBanner() {
   let liveText = "";
   if (trickState.manualActive && trickState.manualMode !== "none") {
     const info = getManualLabelAndPoints();
-    liveText = `${info.name} +${info.points}`;
+    if (
+      trickState.manualMode === "nose-manual" &&
+      trickState.manualTotalTime >= MANUAL_TIERS[2].minTime
+    ) {
+      const rem = Math.max(0, NOSE_MANUAL_OTB_TIME - trickState.manualTotalTime);
+      liveText =
+        rem <= 1.5
+          ? `${info.name} +${info.points} · OTB IN ${rem.toFixed(1)}s!`
+          : `${info.name} +${info.points} · WATCH THE BARS!`;
+    } else {
+      liveText = `${info.name} +${info.points}`;
+    }
   } else if (airborne && at.phase !== "idle" && at.trick) {
     const tierLabel = at.tier ? at.tier.label : "WEAK SAUCE";
     liveText =
@@ -1043,6 +1176,9 @@ function renderLeaderboard() {
           const isMe = curNameLower && e.username.trim().toLowerCase() === curNameLower;
           const rankClass = idx === 0 ? " rank-1" : "";
           const meClass = isMe ? " is-current-player" : "";
+          const watchBtn = e.replayId
+            ? `<button type="button" class="lb-watch-btn" data-replay-id="${escapeHtml(e.replayId)}" title="Watch replay">Watch</button>`
+            : "";
           return `
             <tr class="lb-row${rankClass}${meClass}">
               <td class="lb-rank">#${idx + 1}</td>
@@ -1053,6 +1189,7 @@ function renderLeaderboard() {
               <td class="num${timeCls}">${formatTime(e.time)}</td>
               <td class="num${steezeCls}">${e.styleScore.toLocaleString()}</td>
               <td class="num lb-score-val${scoreCls}">${e.score.toLocaleString()}</td>
+              <td class="lb-watch-cell">${watchBtn}</td>
             </tr>
           `;
         })
@@ -1066,6 +1203,7 @@ function renderLeaderboard() {
               ${sortHeaderCell("time", "Time")}
               ${sortHeaderCell("styleScore", "Steeze")}
               ${sortHeaderCell("score", "Score")}
+              <th aria-label="Replay"></th>
             </tr>
           </thead>
           <tbody>${rowsHtml}</tbody>
@@ -1082,6 +1220,417 @@ function renderLeaderboard() {
     `;
     elLeaderboardSections.appendChild(card);
   }
+}
+
+function buildReplayShareUrl(id) {
+  return `${window.location.origin}/?replay=${encodeURIComponent(id)}`;
+}
+
+async function copyOrShareReplayUrl(url, titleText, statusEl) {
+  const showMsg = (msg, isErr = false) => {
+    if (!statusEl) return;
+    statusEl.textContent = msg;
+    statusEl.classList.toggle("is-error", isErr);
+    statusEl.classList.remove("hidden");
+  };
+
+  if (isTouchDevice && typeof navigator.share === "function") {
+    try {
+      await navigator.share({ title: titleText || "Tsuga Flow MTB Replay", url });
+      showMsg("Replay link shared!");
+      return;
+    } catch (err) {
+      if (err && err.name === "AbortError") return;
+    }
+  }
+
+  if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+    try {
+      await navigator.clipboard.writeText(url);
+      showMsg("Replay link copied to clipboard!");
+      return;
+    } catch {
+      // Fall through to prompt fallback
+    }
+  }
+
+  window.prompt("Copy your replay link:", url);
+  showMsg("Replay link ready to share!");
+}
+
+function updateReplaysStatusPill() {
+  if (!elReplaysStatusPill) return;
+  elReplaysStatusPill.classList.remove("is-global", "is-syncing");
+  if (replaysMode === "global") {
+    elReplaysStatusPill.textContent = "Global Replays · Live";
+    elReplaysStatusPill.classList.add("is-global");
+  } else if (replaysMode === "syncing") {
+    elReplaysStatusPill.textContent = "Loading Replays…";
+    elReplaysStatusPill.classList.add("is-syncing");
+  } else {
+    elReplaysStatusPill.textContent = "Local Replays (Offline / Localhost)";
+  }
+}
+
+async function refreshReplaysList() {
+  replaysMode = "syncing";
+  updateReplaysStatusPill();
+  const res = await fetchReplaysIndex();
+  replaysIndex = Array.isArray(res.replays) ? res.replays : [];
+  replaysMode = res.online ? "global" : "local";
+  updateReplaysStatusPill();
+  renderReplaysTab();
+}
+
+function formatReplayDate(ts) {
+  const n = Number(ts);
+  if (!Number.isFinite(n) || n <= 0) return "—";
+  try {
+    return new Date(n).toLocaleString(undefined, {
+      month: "short",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+    });
+  } catch {
+    return "—";
+  }
+}
+
+function sortReplaySummaries(entries, { by, dir }) {
+  return [...entries].sort((a, b) => {
+    let diff = 0;
+    if (by === "player_name") {
+      diff = String(a.player_name || "").localeCompare(String(b.player_name || ""), undefined, {
+        sensitivity: "base",
+      });
+      return (dir === "asc" ? diff : -diff) || (Number(b.score) || 0) - (Number(a.score) || 0);
+    }
+    if (by === "character_name") {
+      const ca = a.character_name || getCharacterById(a.character_id).name;
+      const cb = b.character_name || getCharacterById(b.character_id).name;
+      diff = String(ca).localeCompare(String(cb), undefined, { sensitivity: "base" });
+      return (dir === "asc" ? diff : -diff) || (Number(b.score) || 0) - (Number(a.score) || 0);
+    }
+    if (by === "track_name") {
+      const ta = a.track_name || getTrackById(a.track_id).name;
+      const tb = b.track_name || getTrackById(b.track_id).name;
+      diff = String(ta).localeCompare(String(tb), undefined, { sensitivity: "base" });
+      return (dir === "asc" ? diff : -diff) || (Number(b.score) || 0) - (Number(a.score) || 0);
+    }
+    if (by === "duration_ms") {
+      const da = Number(a.duration_ms) || 0;
+      const db = Number(b.duration_ms) || 0;
+      diff = dir === "asc" ? da - db : db - da;
+      return diff || (Number(b.score) || 0) - (Number(a.score) || 0);
+    }
+    if (by === "score") {
+      const sa = Number(a.score) || 0;
+      const sb = Number(b.score) || 0;
+      diff = dir === "desc" ? sb - sa : sa - sb;
+      return diff || (Number(a.duration_ms) || 0) - (Number(b.duration_ms) || 0);
+    }
+    const ta = Number(a.created_at) || 0;
+    const tb = Number(b.created_at) || 0;
+    diff = dir === "desc" ? tb - ta : ta - tb;
+    return diff || (Number(b.score) || 0) - (Number(a.score) || 0);
+  });
+}
+
+function toggleReplaysSort(col) {
+  if (replaysSort.by === col) {
+    replaysSort.dir = replaysSort.dir === "asc" ? "desc" : "asc";
+  } else {
+    replaysSort.by = col;
+    replaysSort.dir =
+      col === "score" || col === "created_at" ? "desc" : "asc";
+  }
+  renderReplaysTab();
+}
+
+function renderReplaysTab() {
+  if (!elReplaysList) return;
+  const filtered =
+    replaysFilterTrack === "all"
+      ? replaysIndex
+      : replaysIndex.filter((r) => r.track_id === replaysFilterTrack);
+
+  if (filtered.length === 0) {
+    elReplaysList.innerHTML = `<div class="replays-empty">No saved replays yet.<br/>Finish a leaderboard run or click <strong>Save Replay</strong> after any run or crash!</div>`;
+    return;
+  }
+
+  const sorted = sortReplaySummaries(filtered, replaysSort);
+  const { by, dir } = replaysSort;
+
+  const sortHead = (col, label, extraCls = "") => {
+    const isActive = by === col;
+    const arrow = isActive ? (dir === "asc" ? "▲" : "▼") : "⇅";
+    const ariaSort = isActive ? (dir === "asc" ? "ascending" : "descending") : "none";
+    const activeCls = isActive ? " active" : "";
+    const thCls = extraCls ? ` class="${extraCls}"` : "";
+    return `<th${thCls} aria-sort="${ariaSort}"><button type="button" class="replays-sort-btn${activeCls}" data-replay-sort="${col}">${label} <span class="lb-sort-arrow" aria-hidden="true">${arrow}</span></button></th>`;
+  };
+
+  const rowsHtml = sorted
+    .map((r) => {
+      const outcomeCls = r.outcome === "crashed" ? "is-crashed" : "is-finished";
+      const outcomeLabel = r.outcome === "crashed" ? "Yard Sale" : "Finished";
+      const lbBadge =
+        r.source === "leaderboard" ? `<span class="replay-pill is-lb" title="Leaderboard run">LB</span>` : "";
+      const timeText = formatTime((Number(r.duration_ms) || 0) / 1000);
+      const trackName = r.track_name || getTrackById(r.track_id).name;
+      const riderName = r.character_name || getCharacterById(r.character_id).name;
+      const dateText = formatReplayDate(r.created_at);
+
+      const playerColCls = by === "player_name" ? " replays-sorted-col" : "";
+      const charColCls = by === "character_name" ? " replays-sorted-col" : "";
+      const trailColCls = by === "track_name" ? " replays-sorted-col" : "";
+      const scoreColCls = by === "score" ? " replays-sorted-col" : "";
+      const timeColCls = by === "duration_ms" ? " replays-sorted-col" : "";
+      const dateColCls = by === "created_at" ? " replays-sorted-col" : "";
+
+      return `
+        <tr class="replays-row">
+          <td class="${playerColCls.trim()}">
+            <div class="replays-player-cell">
+              <span class="replays-player-name">${escapeHtml(r.player_name)}</span>
+              <span class="replays-pill-group">
+                <span class="replay-pill ${outcomeCls}">${outcomeLabel}</span>
+                ${lbBadge}
+              </span>
+            </div>
+          </td>
+          <td class="replays-char-cell${charColCls}">${escapeHtml(riderName)}</td>
+          <td class="replays-col-trail${trailColCls}">${escapeHtml(trackName)}</td>
+          <td class="num replays-score-val${scoreColCls}">${(Number(r.score) || 0).toLocaleString()}</td>
+          <td class="num${timeColCls}">${timeText}</td>
+          <td class="num replays-date-cell${dateColCls}">${escapeHtml(dateText)}</td>
+          <td>
+            <div class="replays-actions-cell">
+              <button type="button" class="replay-watch-btn" data-watch-replay="${escapeHtml(r.id)}">Watch</button>
+              <button type="button" class="replay-copy-btn" data-copy-replay="${escapeHtml(r.id)}" title="Copy shareable link">Copy Link</button>
+            </div>
+          </td>
+        </tr>
+      `;
+    })
+    .join("");
+
+  elReplaysList.innerHTML = `
+    <table class="replays-table" aria-label="Saved Run Replays">
+      <thead>
+        <tr>
+          ${sortHead("player_name", "Player")}
+          ${sortHead("character_name", "Character")}
+          ${sortHead("track_name", "Trail", "replays-col-trail")}
+          ${sortHead("score", "Score", "num")}
+          ${sortHead("duration_ms", "Time", "num")}
+          ${sortHead("created_at", "Date", "num")}
+          <th class="replays-actions-head">Actions</th>
+        </tr>
+      </thead>
+      <tbody>${rowsHtml}</tbody>
+    </table>
+  `;
+}
+
+async function ensureCurrentRunUploaded(source = "shared") {
+  if (lastRunReplayId) {
+    return { ok: true, id: lastRunReplayId, online: !lastRunReplayId.startsWith("loc_") };
+  }
+  if (lastRunUploadPromise) {
+    return lastRunUploadPromise;
+  }
+  if (!lastRunMeta || !replayRecorder.hasFrames()) {
+    return { ok: false, error: "No replay frames recorded for this run." };
+  }
+
+  const payload = replayRecorder.buildPayload();
+  const body = {
+    player_name: lastRunMeta.playerName,
+    character_id: lastRunMeta.characterId,
+    character_name: lastRunMeta.characterName,
+    track_id: lastRunMeta.trackId,
+    track_name: lastRunMeta.trackName,
+    outcome: lastRunMeta.outcome,
+    score: lastRunMeta.score,
+    style_score: lastRunMeta.styleScore,
+    duration_ms: lastRunMeta.durationMs,
+    source,
+    payload,
+  };
+
+  lastRunUploadPromise = uploadReplay(body).then((res) => {
+    lastRunUploadPromise = null;
+    if (res.online && res.id) {
+      lastRunReplayId = res.id;
+      return { ok: true, id: res.id, online: true };
+    }
+    // Offline / localhost fallback so replays still work locally
+    const localId = `loc_${Date.now().toString(36).slice(-6)}`;
+    saveLocalReplay({
+      ...body,
+      id: localId,
+      created_at: Date.now(),
+    });
+    lastRunReplayId = localId;
+    return { ok: true, id: localId, online: false };
+  });
+
+  return lastRunUploadPromise;
+}
+
+function markReplaySavedUI(btnEl, statusEl, replayId, isOnline, prefixText = "Replay saved!") {
+  if (btnEl) {
+    btnEl.disabled = true;
+    btnEl.textContent = "Replay Saved ✓";
+    btnEl.classList.add("is-saved");
+  }
+  if (statusEl && replayId) {
+    const label = isOnline ? prefixText : "Saved locally (deploy to Cloudflare for global links).";
+    statusEl.classList.remove("is-error", "hidden");
+    statusEl.innerHTML =
+      `<span>${escapeHtml(label)}</span>` +
+      `<button type="button" class="share-status-inline-btn" data-copy-saved-id="${escapeHtml(replayId)}">Copy Link</button>` +
+      `<button type="button" class="share-status-inline-btn" data-open-replays="1">View Replays</button>`;
+  }
+}
+
+async function saveCurrentRunReplay(btnEl, statusEl) {
+  if (!lastRunMeta || !replayRecorder.hasFrames()) {
+    if (statusEl) {
+      statusEl.textContent = "Ride a bit first to record a replay!";
+      statusEl.classList.add("is-error");
+      statusEl.classList.remove("hidden");
+    }
+    return;
+  }
+  if (lastRunReplayId) {
+    markReplaySavedUI(btnEl, statusEl, lastRunReplayId, !lastRunReplayId.startsWith("loc_"));
+    return;
+  }
+  if (btnEl) {
+    btnEl.disabled = true;
+    btnEl.textContent = "Saving…";
+  }
+  const res = await ensureCurrentRunUploaded("shared");
+  if (!res.ok || !res.id) {
+    if (btnEl) {
+      btnEl.disabled = false;
+      btnEl.textContent = "Save Replay";
+    }
+    if (statusEl) {
+      statusEl.textContent = res.error || "Could not save replay.";
+      statusEl.classList.add("is-error");
+      statusEl.classList.remove("hidden");
+    }
+    return;
+  }
+
+  markReplaySavedUI(btnEl, statusEl, res.id, res.online);
+  refreshReplaysList();
+}
+
+function clearReplayQueryParam() {
+  try {
+    const url = new URL(window.location.href);
+    if (url.searchParams.has("replay")) {
+      url.searchParams.delete("replay");
+      window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+    }
+  } catch {
+    // Ignore history API restrictions
+  }
+}
+
+function updateReplayHud() {
+  if (!activeReplayPlayer || !activeReplayRecord) return;
+  const cur = activeReplayPlayer.getTimeSec();
+  const dur = activeReplayPlayer.durationSec;
+  const pct = Math.max(0, Math.min(100, (cur / Math.max(0.01, dur)) * 100));
+
+  if (elReplayHudTime) {
+    elReplayHudTime.textContent = `${formatTime(cur)} / ${formatTime(dur)}`;
+  }
+  if (elReplayProgressFill) {
+    elReplayProgressFill.style.width = `${pct.toFixed(1)}%`;
+  }
+  if (btnReplayToggle) {
+    btnReplayToggle.textContent = activeReplayPlayer.isFinished()
+      ? "Replay"
+      : activeReplayPlayer.isPaused()
+      ? "Play"
+      : "Pause";
+  }
+  elTimer.textContent = formatTime(cur);
+  elStyle.textContent = activeReplayPlayer.getStyleScore().toLocaleString();
+}
+
+function startReplayPlayback(record) {
+  if (!record || !record.payload || !Array.isArray(record.payload.frames) || record.payload.frames.length < 2) {
+    return;
+  }
+
+  activeCharacter = getCharacterById(record.character_id);
+  activeTrack = getTrackById(record.track_id);
+  activeReplayRecord = record;
+  activeReplayPlayer = createReplayPlayer(record);
+
+  elMenuOverlay.classList.add("hidden");
+  elUsernameOverlay.classList.add("hidden");
+  elReplayLoadingOverlay.classList.add("hidden");
+  clearAllInputs();
+
+  resetRun({ showHud: false, keepMenuState: false, showIntroQuote: false });
+  gameState = "replay";
+  elHudTop.classList.remove("hidden");
+  elHudControls.classList.add("hidden");
+  elComboWrap.classList.add("hidden");
+  if (elMobileControls) elMobileControls.classList.add("hidden");
+
+  elHudTrailName.textContent = level.name.toUpperCase();
+  elHudRiderName.textContent = activeCharacter.name;
+  elHudSteezeMult.textContent = `${activeCharacter.steezeMult}×`;
+  elSection.textContent = "REPLAY";
+
+  if (elReplayHudMeta) {
+    const outcomeTag = record.outcome === "crashed" ? "Yard Sale" : `${(Number(record.score) || 0).toLocaleString()} pts`;
+    elReplayHudMeta.textContent = `${record.player_name} · ${activeCharacter.name} · ${level.name} (${outcomeTag})`;
+  }
+  if (elReplayHudStatus) {
+    elReplayHudStatus.textContent = "";
+    elReplayHudStatus.classList.add("hidden");
+  }
+  if (elReplayHud) elReplayHud.classList.remove("hidden");
+
+  // Snap initial replay frame immediately so camera & bike start cleanly
+  activeReplayPlayer.step(0, bike, {});
+  cam.x = bike.state.frame.position.x + 165;
+  cam.y = bike.state.frame.position.y - 10;
+  cam.zoom = 0.96;
+  updateReplayHud();
+}
+
+async function loadAndStartReplayById(id) {
+  if (!id) return;
+  elMenuOverlay.classList.add("hidden");
+  elUsernameOverlay.classList.add("hidden");
+  elReplayLoadingTitle.textContent = "Loading Replay…";
+  elReplayLoadingMsg.textContent = "Fetching trail telemetry…";
+  btnReplayLoadingMenu.classList.add("hidden");
+  elReplayLoadingOverlay.classList.remove("hidden");
+
+  const res = await fetchReplayById(id);
+  if (res.replay && res.replay.payload && Array.isArray(res.replay.payload.frames)) {
+    startReplayPlayback(res.replay);
+    return;
+  }
+
+  elReplayLoadingTitle.textContent = "Replay Not Found";
+  elReplayLoadingMsg.textContent =
+    "This replay link may have expired or does not exist yet.";
+  btnReplayLoadingMenu.classList.remove("hidden");
 }
 
 let gameMenuStep = "rider"; // "rider" (Step 1) | "trail" (Step 2)
@@ -1117,8 +1666,12 @@ function buildTurntableSlots() {
     slot.className = "turntable-slot";
     slot.dataset.charId = char.id;
     slot.setAttribute("aria-hidden", "true");
+    const scaleY = (char.visuals && char.visuals.riderScale) || 1.0;
+    const headTopY = 102 - 84 * scaleY;
+    const lockTopPct = Math.max(4, ((headTopY - 10) / 114) * 100);
     slot.innerHTML = `
       <div class="slot-ground-shadow"></div>
+      <div class="slot-lock-badge" style="top: ${lockTopPct.toFixed(1)}%;" aria-hidden="true">${PADLOCK_SVG}</div>
       ${getCharacterPreviewSvg(char, {
         showGroundLine: false,
         displayWidth: 392,
@@ -1135,7 +1688,19 @@ function buildTurntableSlots() {
       turntableDotEls.push(dot);
     }
   }
+  syncTurntableLockStates();
   turntableLayoutDirty = true;
+}
+
+function syncTurntableLockStates() {
+  for (let i = 0; i < turntableSlotEls.length; i++) {
+    const slot = turntableSlotEls[i];
+    const unlocked = isCharacterUnlocked(progress, slot.dataset.charId);
+    slot.classList.toggle("is-locked", !unlocked);
+    if (turntableDotEls[i]) {
+      turntableDotEls[i].classList.toggle("is-locked", !unlocked);
+    }
+  }
 }
 
 function updateTurntableIndicators() {
@@ -1235,8 +1800,10 @@ function stepTurntable(delta) {
   turntableTargetStep += delta;
   const nextIdx = ((turntableTargetStep % count) + count) % count;
   activeCharacter = CHARACTERS[nextIdx];
-  progress.selectedCharacterId = activeCharacter.id;
-  saveProgress(progress);
+  if (isCharacterUnlocked(progress, activeCharacter.id)) {
+    progress.selectedCharacterId = activeCharacter.id;
+    saveProgress(progress);
+  }
 
   turntableAnimStartAngle = turntableCurrentAngle;
   turntableAnimTargetAngle = turntableTargetStep * TURNTABLE_STEP;
@@ -1245,20 +1812,46 @@ function stepTurntable(delta) {
   turntableLayoutDirty = true;
   turntablePreviewSyncPending = true;
 
+  syncTurntableLockStates();
   updateTurntableIndicators();
   renderRiderSpecPanel();
   renderSelectedRiderBar();
   layoutTurntable(performance.now());
 }
 
+function updateActionButtonLocks() {
+  const charUnlocked = isCharacterUnlocked(progress, activeCharacter.id);
+  const trackUnlocked = isTrackUnlocked(progress, activeTrack.id);
+  if (btnToTrails) {
+    btnToTrails.disabled = !charUnlocked;
+    if (charUnlocked) {
+      btnToTrails.innerHTML = "Select Trail &rarr;";
+    } else {
+      const rem = getRunsNeeded(progress, activeCharacter.unlockRuns);
+      btnToTrails.textContent = `Locked · ${rem} More ${rem === 1 ? "Run" : "Runs"}`;
+    }
+  }
+  if (btnDropIn) {
+    btnDropIn.disabled = !(charUnlocked && trackUnlocked);
+  }
+}
+
 function renderRiderSpecPanel() {
   if (!elRiderSpecContent || !activeCharacter) return;
   const char = activeCharacter;
   const idx = getActiveCharacterIndex();
+  const unlocked = isCharacterUnlocked(progress, char.id);
+  const runsRemaining = getRunsNeeded(progress, char.unlockRuns);
   const runsCompleted = progress.runs[char.id] || 0;
   const best = progress.best[char.id] || { bestTime: null, bestScore: 0, highestSteeze: 0 };
   const bestTimeText = best.bestTime !== null ? formatTime(best.bestTime) : "--:--.--";
   const highestSteezeText = `${(best.highestSteeze || 0).toLocaleString()} pts`;
+
+  const lockBannerHtml = !unlocked
+    ? `<div class="dossier-lock-banner" role="status">${PADLOCK_SVG}<span>${escapeHtml(
+        formatRunsRemaining(runsRemaining)
+      )}</span></div>`
+    : "";
 
   elRiderSpecContent.innerHTML = `
     <div class="dossier-head">
@@ -1266,6 +1859,7 @@ function renderRiderSpecPanel() {
       <h3 class="dossier-name">${escapeHtml(char.name)}</h3>
       <div class="dossier-tagline">${escapeHtml(char.tagline)}</div>
     </div>
+    ${lockBannerHtml}
     <blockquote class="dossier-quote">“${escapeHtml(char.quote)}”</blockquote>
     <div class="dossier-bike-box">
       <span class="dossier-bike-label">Bike</span>
@@ -1296,6 +1890,7 @@ function renderRiderSpecPanel() {
       </div>
     </div>
   `;
+  updateActionButtonLocks();
 }
 
 function renderSelectedRiderBar() {
@@ -1317,6 +1912,10 @@ function renderSelectedRiderBar() {
 }
 
 function setGameMenuStep(step) {
+  if (step === "trail" && !isCharacterUnlocked(progress, activeCharacter.id)) {
+    updateActionButtonLocks();
+    return;
+  }
   gameMenuStep = step === "trail" ? "trail" : "rider";
   if (elGameStepRider) elGameStepRider.classList.toggle("hidden", gameMenuStep !== "rider");
   if (elGameStepTrail) elGameStepTrail.classList.toggle("hidden", gameMenuStep !== "trail");
@@ -1330,38 +1929,47 @@ function setGameMenuStep(step) {
     turntableLayoutDirty = true;
     layoutTurntable(performance.now());
   }
+  updateActionButtonLocks();
   updateViewportUiScale();
 }
 
 function renderMainMenu() {
+  if (!isCharacterUnlocked(progress, progress.selectedCharacterId)) {
+    progress.selectedCharacterId = CHARACTERS[0].id;
+  }
+  if (!isTrackUnlocked(progress, progress.selectedTrackId)) {
+    progress.selectedTrackId = TRACKS[0].id;
+  }
   activeCharacter = getCharacterById(activeCharacter.id);
-  progress.selectedCharacterId = activeCharacter.id;
 
   elMenuPlayerName.textContent = progress.username || "Guest Rider";
   buildTurntableSlots();
+  syncTurntableLockStates();
   updateTurntableIndicators();
   renderRiderSpecPanel();
   renderSelectedRiderBar();
   renderLeaderboard();
   turntableLayoutDirty = true;
 
-  // Render 3 Trail Cards
-  if (!activeTrack || !activeTrack.unlocked) {
+  // Render 3 Trail Cards with total-run unlock progression
+  if (!activeTrack || !isTrackUnlocked(progress, activeTrack.id)) {
     activeTrack = TRACKS[0];
     progress.selectedTrackId = activeTrack.id;
   }
 
   elTrackCards.innerHTML = "";
   for (const track of TRACKS) {
-    const selected = track.unlocked && activeTrack.id === track.id;
+    const unlocked = isTrackUnlocked(progress, track.id);
+    const remaining = getRunsNeeded(progress, track.unlockRuns);
+    const selected = unlocked && activeTrack.id === track.id;
     const card = document.createElement("button");
     card.type = "button";
-    card.className = `sketch-option-card track-card${selected ? " selected" : ""}${track.unlocked ? "" : " locked"}`;
-    card.disabled = !track.unlocked;
+    card.className = `sketch-option-card track-card${selected ? " selected" : ""}${unlocked ? "" : " locked"}`;
+    card.disabled = !unlocked;
     card.dataset.trackId = track.id;
 
-    const badge = !track.unlocked
-      ? `<span class="card-badge badge-soon">${PADLOCK_SVG} ${track.badge}</span>`
+    const badge = !unlocked
+      ? `<span class="card-badge badge-soon">${PADLOCK_SVG} Locked</span>`
       : selected
       ? `<span class="card-badge badge-active">Selected</span>`
       : `<span class="card-badge badge-mult">Playable</span>`;
@@ -1373,6 +1981,9 @@ function renderMainMenu() {
     };
     const timeText = tBest.fastestTime !== null ? formatTime(tBest.fastestTime) : "--:--.--";
     const steezeText = tBest.highestSteeze > 0 ? `${tBest.highestSteeze.toLocaleString()} pts` : "0 pts";
+    const lockNoteHtml = !unlocked
+      ? `<div class="track-lock-note">${PADLOCK_SVG}<span>${escapeHtml(formatRunsRemaining(remaining))}</span></div>`
+      : "";
 
     card.innerHTML = `
       <div class="card-top-row">
@@ -1380,6 +1991,7 @@ function renderMainMenu() {
         ${badge}
       </div>
       <div class="card-tagline">${track.subtitle}</div>
+      ${lockNoteHtml}
       <div class="track-highscores" aria-label="Trail High Scores">
         <div class="track-hs-item">
           <span class="track-hs-label">Fastest Time</span>
@@ -1392,7 +2004,7 @@ function renderMainMenu() {
       </div>
     `;
 
-    if (track.unlocked) {
+    if (unlocked) {
       card.addEventListener("click", () => {
         activeTrack = track;
         progress.selectedTrackId = track.id;
@@ -1405,6 +2017,7 @@ function renderMainMenu() {
 
     elTrackCards.appendChild(card);
   }
+  updateActionButtonLocks();
 }
 
 function updateMobileControlsVisibility() {
@@ -1433,6 +2046,75 @@ function openUsernamePrompt() {
   }, 20);
 }
 
+let pendingCelebrationKeys = [];
+
+function isUnlockModalOpen() {
+  return Boolean(elUnlockCelebrationOverlay && !elUnlockCelebrationOverlay.classList.contains("hidden"));
+}
+
+function formatUnlockSummarySentence(characters, trails) {
+  const parts = [
+    ...characters.map((c) => c.name),
+    ...trails.map((t) => `the ${t.name} trail`),
+  ];
+  if (parts.length === 0) return "";
+  if (parts.length === 1) return `You unlocked ${parts[0]}!`;
+  if (parts.length === 2) return `You unlocked ${parts[0]} and ${parts[1]}!`;
+  return `You unlocked ${parts.slice(0, -1).join(", ")}, and ${parts[parts.length - 1]}!`;
+}
+
+function maybeShowUnlockCelebration() {
+  if (!elUnlockCelebrationOverlay || isUsernameModalOpen() || gameState !== "menu") return;
+  const pending = getPendingUnlocks(progress);
+  if (!pending.keys || pending.keys.length === 0) {
+    elUnlockCelebrationOverlay.classList.add("hidden");
+    return;
+  }
+
+  pendingCelebrationKeys = pending.keys;
+  const completed = getCompletedRuns(progress);
+  if (elUnlockModalKicker) {
+    elUnlockModalKicker.textContent = `MILESTONE REACHED · ${completed} COMPLETED ${completed === 1 ? "RUN" : "RUNS"}`;
+  }
+  if (elUnlockModalSummary) {
+    elUnlockModalSummary.textContent = formatUnlockSummarySentence(pending.characters, pending.trails);
+  }
+  if (elUnlockModalList) {
+    const itemsHtml = [
+      ...pending.characters.map(
+        (c) => `
+          <div class="unlock-item-chip">
+            <span class="unlock-item-name">${escapeHtml(c.name)}</span>
+            <span class="unlock-item-type is-rider">Rider Unlocked</span>
+          </div>
+        `
+      ),
+      ...pending.trails.map(
+        (t) => `
+          <div class="unlock-item-chip">
+            <span class="unlock-item-name">${escapeHtml(t.name)}</span>
+            <span class="unlock-item-type is-trail">Trail Unlocked</span>
+          </div>
+        `
+      ),
+    ];
+    elUnlockModalList.innerHTML = itemsHtml.join("");
+  }
+
+  elUnlockCelebrationOverlay.classList.remove("hidden");
+}
+
+function dismissUnlockCelebration() {
+  if (pendingCelebrationKeys.length > 0) {
+    progress = markUnlocksAnnounced(progress, pendingCelebrationKeys);
+    pendingCelebrationKeys = [];
+  }
+  if (elUnlockCelebrationOverlay) {
+    elUnlockCelebrationOverlay.classList.add("hidden");
+  }
+  renderMainMenu();
+}
+
 function submitUsername(e) {
   e.preventDefault();
   const clean = elUsernameInput.value.trim().replace(/\s+/g, " ");
@@ -1445,6 +2127,7 @@ function submitUsername(e) {
   progress = setUsername(progress, clean);
   elUsernameOverlay.classList.add("hidden");
   renderMainMenu();
+  maybeShowUnlockCelebration();
 }
 
 function setActiveMenuTab(tabId) {
@@ -1452,6 +2135,7 @@ function setActiveMenuTab(tabId) {
     { id: "game", btn: tabBtnGame, panel: tabPanelGame },
     { id: "controls", btn: tabBtnControls, panel: tabPanelControls },
     { id: "leaderboard", btn: tabBtnLeaderboard, panel: tabPanelLeaderboard },
+    { id: "replays", btn: tabBtnReplays, panel: tabPanelReplays },
   ];
   for (const t of tabs) {
     const active = t.id === tabId;
@@ -1462,6 +2146,9 @@ function setActiveMenuTab(tabId) {
   if (tabId === "leaderboard") {
     renderLeaderboard();
     refreshGlobalLeaderboards();
+  } else if (tabId === "replays") {
+    renderReplaysTab();
+    refreshReplaysList();
   } else if (tabId === "game") {
     turntableLayoutDirty = true;
     layoutTurntable(performance.now());
@@ -1471,12 +2158,23 @@ function setActiveMenuTab(tabId) {
 
 function openMainMenu() {
   clearAllInputs();
+  clearReplayQueryParam();
+  activeReplayPlayer = null;
+  activeReplayRecord = null;
+  if (!isCharacterUnlocked(progress, activeCharacter.id)) {
+    activeCharacter = getCharacterById(progress.selectedCharacterId);
+  }
+  if (!isTrackUnlocked(progress, activeTrack.id)) {
+    activeTrack = getTrackById(progress.selectedTrackId);
+  }
   resetRun({ showHud: false, keepMenuState: true });
   introQuote = null;
   gameState = "menu";
   elCrashOverlay.classList.add("hidden");
   elFinishOverlay.classList.add("hidden");
   elLiveBanner.classList.add("hidden");
+  if (elReplayHud) elReplayHud.classList.add("hidden");
+  if (elReplayLoadingOverlay) elReplayLoadingOverlay.classList.add("hidden");
   hideTrickConfirm();
   setHudVisible(false);
   setActiveMenuTab("game");
@@ -1485,9 +2183,14 @@ function openMainMenu() {
   elMenuOverlay.classList.remove("hidden");
   updateViewportUiScale();
   syncTurntableToActiveCharacter(true);
+  maybeShowUnlockCelebration();
 }
 
 function startRun() {
+  if (!isCharacterUnlocked(progress, activeCharacter.id) || !isTrackUnlocked(progress, activeTrack.id)) {
+    updateActionButtonLocks();
+    return;
+  }
   audio.init();
   clearAllInputs();
   progress.selectedCharacterId = activeCharacter.id;
@@ -1541,6 +2244,10 @@ function resetRun({ showHud = true, keepMenuState = false, showIntroQuote = fals
       ? { text: activeCharacter.quote, life: 3.2, maxLife: 3.2 }
       : null;
   trickState = createFreshTrickState();
+  replayRecorder.reset();
+  lastRunMeta = null;
+  lastRunReplayId = null;
+  lastRunUploadPromise = null;
 
   // Snap camera smoothly to Start Gate
   cam.x = level.spawn.x + 165;
@@ -1553,6 +2260,27 @@ function resetRun({ showHud = true, keepMenuState = false, showIntroQuote = fals
   elCrashOverlay.classList.add("hidden");
   elFinishOverlay.classList.add("hidden");
   elLiveBanner.classList.add("hidden");
+  if (elReplayHud) elReplayHud.classList.add("hidden");
+  if (elCrashShareStatus) {
+    elCrashShareStatus.innerHTML = "";
+    elCrashShareStatus.classList.remove("is-error");
+    elCrashShareStatus.classList.add("hidden");
+  }
+  if (elFinishShareStatus) {
+    elFinishShareStatus.innerHTML = "";
+    elFinishShareStatus.classList.remove("is-error");
+    elFinishShareStatus.classList.add("hidden");
+  }
+  if (btnCrashShare) {
+    btnCrashShare.disabled = false;
+    btnCrashShare.textContent = "Save Replay";
+    btnCrashShare.classList.remove("is-saved");
+  }
+  if (btnFinishShare) {
+    btnFinishShare.disabled = false;
+    btnFinishShare.textContent = "Save Replay";
+    btnFinishShare.classList.remove("is-saved");
+  }
   hideTrickConfirm();
   setHudVisible(showHud);
   updateHUD();
@@ -1581,6 +2309,30 @@ function triggerFinish() {
   const totalScore = styleScore + speedBonus;
 
   // Persist completed run & check rider unlock milestones (only on crossing Finish Banner!)
+  const existingTrackEntries = progress.leaderboards?.[activeTrack.id] || [];
+  const qualifiesForLeaderboard = wouldQualifyForLeaderboard(existingTrackEntries, {
+    time: runTimer,
+    score: totalScore,
+    styleScore,
+  });
+
+  replayRecorder.recordScore(styleScore);
+  replayRecorder.recordFinish();
+  replayRecorder.markEnded("finished");
+  replayRecorder.forceSample(bike);
+
+  lastRunMeta = {
+    playerName: progress.username || "Guest Rider",
+    characterId: activeCharacter.id,
+    characterName: activeCharacter.name,
+    trackId: activeTrack.id,
+    trackName: level.name,
+    outcome: "finished",
+    score: totalScore,
+    styleScore,
+    durationMs: Math.round(runTimer * 1000),
+  };
+
   const res = recordCompletedRun(progress, activeCharacter.id, {
     time: runTimer,
     score: totalScore,
@@ -1590,8 +2342,8 @@ function triggerFinish() {
   });
   progress = res.progress;
 
-  // Submit run asynchronously to shared Netlify Blobs leaderboard (silent fallback if offline/localhost)
-  submitGlobalRun({
+  // Auto-record replay if run qualifies for the leaderboard, then attach replayId to global leaderboard
+  const runSubmissionPayload = {
     trackId: activeTrack.id,
     username: progress.username || "Guest Rider",
     characterId: activeCharacter.id,
@@ -1599,15 +2351,54 @@ function triggerFinish() {
     time: runTimer,
     styleScore,
     score: totalScore,
-  }).then((remote) => {
+  };
+
+  (async () => {
+    let replayId = "";
+    if (qualifiesForLeaderboard && replayRecorder.hasFrames()) {
+      const up = await ensureCurrentRunUploaded("leaderboard");
+      if (up.ok && up.id) {
+        replayId = up.id;
+        // Also attach replayId to the just-saved local leaderboard entry
+        const localBoard = progress.leaderboards?.[runSubmissionPayload.trackId];
+        if (Array.isArray(localBoard)) {
+          const match = localBoard.find(
+            (e) =>
+              e.username === runSubmissionPayload.username &&
+              e.score === runSubmissionPayload.score &&
+              Math.abs(e.time - runSubmissionPayload.time) < 0.01 &&
+              !e.replayId
+          );
+          if (match) {
+            match.replayId = replayId;
+            saveProgress(progress);
+          }
+        }
+        if (gameState === "finished") {
+          markReplaySavedUI(
+            btnFinishShare,
+            elFinishShareStatus,
+            replayId,
+            !replayId.startsWith("loc_"),
+            "Auto-saved for Leaderboard!"
+          );
+        }
+      }
+    }
+
+    const remote = await submitGlobalRun(
+      replayId && !replayId.startsWith("loc_")
+        ? { ...runSubmissionPayload, replayId }
+        : runSubmissionPayload
+    );
     if (remote.online && Array.isArray(remote.entries)) {
-      progress.leaderboards[activeTrack.id] = sanitizeLeaderboardList(remote.entries);
+      progress.leaderboards[runSubmissionPayload.trackId] = sanitizeLeaderboardList(remote.entries);
       saveProgress(progress);
       leaderboardMode = "global";
       updateLeaderboardStatusPill();
       renderLeaderboard();
     }
-  });
+  })();
 
   elFinalStageKicker.textContent = level.kicker || "STAGE COMPLETE · PISGAH NATIONAL FOREST";
   elFinalTrackName.textContent = level.name.toUpperCase();
@@ -1619,7 +2410,12 @@ function triggerFinish() {
   elFinalSpeedBonus.textContent = `+${speedBonus.toLocaleString()}`;
   elFinalTotal.textContent = totalScore.toLocaleString();
 
-  elUnlockBanner.classList.add("hidden");
+  if (res.newlyUnlocked && res.newlyUnlocked.keys && res.newlyUnlocked.keys.length > 0) {
+    elUnlockBanner.textContent = "NEW UNLOCKS! RETURN TO MAIN MENU!";
+    elUnlockBanner.classList.remove("hidden");
+  } else {
+    elUnlockBanner.classList.add("hidden");
+  }
 
   elFinalUnlockProgress.textContent = getScorecardUnlockNote(progress, activeCharacter.id);
 
@@ -1697,13 +2493,10 @@ function updateHUD() {
   const pendingItems = activeManual
     ? [...trickState.pendingTricks, activeManual]
     : trickState.pendingTricks;
-  const pendingBase = pendingItems.reduce((s, t) => s + t.points, 0);
-  const mult = Math.max(1, pendingItems.length);
-  const steezeMult = activeCharacter ? activeCharacter.steezeMult : 1.0;
-  const total = Math.round(pendingBase * mult * steezeMult);
+  const { mult, multLabel, total } = computeComboScore(pendingItems);
 
   if (total > 0 && !bike.state.crashed) {
-    elCombo.textContent = mult > 1 ? `+${total} (×${mult})` : `+${total}`;
+    elCombo.textContent = mult > 1 ? `+${total} (${multLabel})` : `+${total}`;
     elComboWrap.classList.remove("hidden");
   } else {
     elComboWrap.classList.add("hidden");
@@ -1883,6 +2676,7 @@ function physicsSubstep() {
   if (bike.state.lipBoostPulse) {
     addPopup(bike.state.frame.position.x, bike.state.frame.position.y - 68, "BOOSTED!");
     spawnLandingDust(bike.state.rearWheel.position.x, bike.state.rearWheel.position.y + 22, 0.7);
+    replayRecorder.recordBoost(bike.state.rearWheel.position.x, bike.state.rearWheel.position.y + 22);
   }
   bike.beginStepContacts();
   Engine.update(engine, FIXED_MS);
@@ -1909,8 +2703,9 @@ function physicsSubstep() {
         if (entrySpeed > berm.maxSafeSpeed) {
           const mph = (entrySpeed * 0.02372).toFixed(1);
           const limitMph = (berm.maxSafeSpeed * 0.02372).toFixed(1);
+          const brakeKey = controlPreset === "toms-way" ? "S" : "A";
           bike.triggerRagdoll(
-            `Blew ${berm.label} at ${mph} mph (max ${limitMph} mph)! Hit [A] to brake!`
+            `Blew ${berm.label} at ${mph} mph (max ${limitMph} mph)! Hit [${brakeKey}] to brake!`
           );
           const tv = Body.getVelocity(bike.state.riderTorso);
           Body.setVelocity(bike.state.riderTorso, { x: tv.x + 2.5, y: tv.y - 3.8 });
@@ -1949,6 +2744,20 @@ function physicsSubstep() {
       12,
       "#6F4E37"
     );
+    replayRecorder.recordCrash(bike.state.riderHead.position.x, bike.state.riderHead.position.y);
+    replayRecorder.markEnded("crashed");
+    replayRecorder.forceSample(bike);
+    lastRunMeta = {
+      playerName: progress.username || "Guest Rider",
+      characterId: activeCharacter.id,
+      characterName: activeCharacter.name,
+      trackId: activeTrack.id,
+      trackName: level.name,
+      outcome: "crashed",
+      score: styleScore,
+      styleScore,
+      durationMs: Math.round(runTimer * 1000),
+    };
   }
 
   if (gameState === "crashed" && crashDelayTimer > 0) {
@@ -1963,10 +2772,215 @@ function physicsSubstep() {
   if (gameState === "riding" && bike.state.frame.position.x >= level.finishX) {
     triggerFinish();
   }
+
+  // Sample compact 20 Hz replay keyframes during active riding and short post-crash/finish tail
+  if (gameState === "riding" || gameState === "crashed" || gameState === "finished") {
+    replayRecorder.step(FIXED_DT, bike, gameState === "crashed" || gameState === "finished");
+  }
+}
+
+const CONTROL_PRESET_KEYS = {
+  default: {
+    KeyW: {
+      role: "role-trick",
+      sub: "Fwd/Flip",
+      title: "W — Pitch Forward / Nose Manual / Frontflip",
+      desc: "In the air: spin forward for a Frontflip (stack with Q/E for a Combo Trick!). On the ground: brake front wheel & shift forward into a Nose Manual.",
+    },
+    KeyS: {
+      role: "role-trick",
+      sub: "Back/Flip",
+      title: "S — Pitch Back / Manual / Backflip",
+      desc: "In the air: spin backward for a Backflip (stack with Q/E for a Combo Trick!). On the ground: lift the front wheel to balance a Manual.",
+    },
+    KeyA: {
+      role: "role-brake",
+      sub: "Brake",
+      title: "A — Brake",
+      desc: "Apply front & rear braking resistance and carve dirt skids. Essential for scrubbing speed before steep Soamer Limpson chutes & catch berms!",
+    },
+    KeyD: {
+      role: "role-drive",
+      sub: "Pedal",
+      title: "D — Pedal",
+      desc: "Apply forward drive torque when the rear wheel is grounded to sprint out of the gate or recover momentum.",
+    },
+    ArrowUp: {
+      role: "role-trick",
+      sub: "Fwd/Flip",
+      title: "↑ Arrow — Pitch Forward / Nose Manual / Frontflip",
+      desc: "Alt control for W: spin forward for Frontflips mid-air, or pitch onto the front wheel for a Nose Manual.",
+    },
+    ArrowDown: {
+      role: "role-trick",
+      sub: "Back/Flip",
+      title: "↓ Arrow — Pitch Back / Manual / Backflip",
+      desc: "Alt control for S: spin backward for Backflips mid-air, or hold a Manual on the rear wheel.",
+    },
+    ArrowLeft: {
+      role: "role-brake",
+      sub: "Brake",
+      title: "← Arrow — Brake",
+      desc: "Alt control for A: brake both wheels to scrub speed before rough tech and steep catch berms.",
+    },
+    ArrowRight: {
+      role: "role-drive",
+      sub: "Pedal",
+      title: "→ Arrow — Pedal",
+      desc: "Alt control for D: pedal forward when the rear tire is grounded.",
+    },
+  },
+  "toms-way": {
+    KeyW: {
+      role: "role-drive",
+      sub: "Pedal",
+      title: "W — Pedal",
+      desc: "Apply forward drive torque when the rear wheel is grounded to sprint out of the gate or recover momentum.",
+    },
+    KeyS: {
+      role: "role-brake",
+      sub: "Brake",
+      title: "S — Brake",
+      desc: "Apply front & rear braking resistance and carve dirt skids. Essential for scrubbing speed before steep Soamer Limpson chutes & catch berms!",
+    },
+    KeyA: {
+      role: "role-trick",
+      sub: "Back/Flip",
+      title: "A — Pitch Back / Manual / Backflip",
+      desc: "In the air: spin backward for a Backflip (stack with Q/E for a Combo Trick!). On the ground: lift the front wheel to balance a Manual.",
+    },
+    KeyD: {
+      role: "role-trick",
+      sub: "Fwd/Flip",
+      title: "D — Pitch Forward / Nose Manual / Frontflip",
+      desc: "In the air: spin forward for a Frontflip (stack with Q/E for a Combo Trick!). On the ground: brake front wheel & shift forward into a Nose Manual.",
+    },
+    ArrowUp: {
+      role: "role-drive",
+      sub: "Pedal",
+      title: "↑ Arrow — Pedal",
+      desc: "Alt control for W: pedal forward when the rear tire is grounded.",
+    },
+    ArrowDown: {
+      role: "role-brake",
+      sub: "Brake",
+      title: "↓ Arrow — Brake",
+      desc: "Alt control for S: brake both wheels to scrub speed before rough tech and steep catch berms.",
+    },
+    ArrowLeft: {
+      role: "role-trick",
+      sub: "Back/Flip",
+      title: "← Arrow — Pitch Back / Manual / Backflip",
+      desc: "Alt control for A: spin backward for Backflips mid-air, or hold a Manual on the rear wheel.",
+    },
+    ArrowRight: {
+      role: "role-trick",
+      sub: "Fwd/Flip",
+      title: "→ Arrow — Pitch Forward / Nose Manual / Frontflip",
+      desc: "Alt control for D: spin forward for Frontflips mid-air, or pitch onto the front wheel for a Nose Manual.",
+    },
+  },
+};
+
+function applyControlPresetUI() {
+  const isTomsWay = controlPreset === "toms-way";
+
+  if (btnPresetDefault) {
+    btnPresetDefault.classList.toggle("active", !isTomsWay);
+    btnPresetDefault.setAttribute("aria-pressed", !isTomsWay ? "true" : "false");
+  }
+  if (btnPresetSwitch) {
+    btnPresetSwitch.classList.toggle("is-toms-way", isTomsWay);
+    btnPresetSwitch.setAttribute("aria-checked", isTomsWay ? "true" : "false");
+  }
+  if (btnPresetToms) {
+    btnPresetToms.classList.toggle("active", isTomsWay);
+    btnPresetToms.setAttribute("aria-pressed", isTomsWay ? "true" : "false");
+  }
+
+  const keyMap = CONTROL_PRESET_KEYS[isTomsWay ? "toms-way" : "default"];
+  if (tabPanelControls) {
+    for (const [code, cfg] of Object.entries(keyMap)) {
+      const keyEl = tabPanelControls.querySelector(`.kb-key[data-code="${code}"]`);
+      if (!keyEl) continue;
+      keyEl.classList.remove("role-drive", "role-brake", "role-trick");
+      keyEl.classList.add(cfg.role);
+      const subEl = keyEl.querySelector(".kb-sub");
+      if (subEl) subEl.textContent = cfg.sub;
+      keyEl.dataset.title = cfg.title;
+      keyEl.dataset.desc = cfg.desc;
+    }
+
+    const selectedKey = tabPanelControls.querySelector(".kb-key.kb-selected");
+    if (selectedKey) {
+      showKbDetail(selectedKey);
+    } else if (elKbDetailTitle && elKbDetailDesc) {
+      elKbDetailTitle.textContent = "Combo Tricks & Air Tiers";
+      const flipKeys = isTomsWay ? "A/D" : "W/S";
+      elKbDetailDesc.textContent = `Hold Q or E mid-air to climb Weak Sauce → Solid → Huge (release before landing!). Tap Q/E multiple times in one jump or combine with ${flipKeys} flips for a Combo Trick!`;
+    }
+  }
+
+  if (elHudControls) {
+    if (isTomsWay) {
+      elHudControls.innerHTML =
+        `<div class="ctrl-row"><kbd>W</kbd><span>Pedal</span><kbd>S</kbd><span>Brake</span><kbd>Space</kbd><span>Hop</span></div>` +
+        `<div class="ctrl-row"><kbd>A</kbd><kbd>D</kbd><span>Pitch / Manual</span><kbd>Q</kbd><kbd>E</kbd><span>Hold: Air Trick</span><kbd>M</kbd><span>Menu</span></div>`;
+    } else {
+      elHudControls.innerHTML =
+        `<div class="ctrl-row"><kbd>D</kbd><span>Pedal</span><kbd>A</kbd><span>Brake</span><kbd>Space</kbd><span>Hop</span></div>` +
+        `<div class="ctrl-row"><kbd>W</kbd><kbd>S</kbd><span>Pitch / Manual</span><kbd>Q</kbd><kbd>E</kbd><span>Hold: Air Trick</span><kbd>M</kbd><span>Menu</span></div>`;
+    }
+  }
+}
+
+function setControlPreset(nextPreset) {
+  controlPreset = nextPreset === "toms-way" ? "toms-way" : "default";
+  saveControlPreset(controlPreset);
+  clearAllInputs();
+  clearKbPressed();
+  applyControlPresetUI();
 }
 
 // Keyboard Event Listeners
 function setKey(code, pressed) {
+  if (controlPreset === "toms-way") {
+    switch (code) {
+      case "KeyW":
+      case "ArrowUp":
+        keyInput.pedal = pressed;
+        syncInput();
+        return true;
+      case "KeyS":
+      case "ArrowDown":
+        keyInput.brake = pressed;
+        syncInput();
+        return true;
+      case "KeyA":
+      case "ArrowLeft":
+        keyInput.pitchBack = pressed;
+        syncInput();
+        return true;
+      case "KeyD":
+      case "ArrowRight":
+        keyInput.pitchForward = pressed;
+        syncInput();
+        return true;
+      case "Space":
+        keyInput.hop = pressed;
+        syncInput();
+        return true;
+      case "KeyQ":
+      case "KeyE":
+        trickKeys[code] = pressed;
+        keyInput.trick = trickKeys.KeyQ || trickKeys.KeyE;
+        syncInput();
+        return true;
+      default:
+        return false;
+    }
+  }
+
   switch (code) {
     case "KeyD":
     case "ArrowRight":
@@ -2024,6 +3038,14 @@ function clearKbPressed() {
 
 window.addEventListener("keydown", (e) => {
   if (isUsernameModalOpen() || document.activeElement?.tagName === "INPUT") {
+    return;
+  }
+
+  if (isUnlockModalOpen()) {
+    if ((e.code === "Enter" || e.code === "Escape" || e.code === "Space") && !e.repeat) {
+      e.preventDefault();
+      dismissUnlockCelebration();
+    }
     return;
   }
 
@@ -2088,6 +3110,25 @@ window.addEventListener("keydown", (e) => {
   if ((e.code === "KeyM" || e.code === "Escape") && !e.repeat) {
     e.preventDefault();
     openMainMenu();
+    return;
+  }
+
+  if (gameState === "replay") {
+    if (e.code === "Space" && !e.repeat && activeReplayPlayer) {
+      e.preventDefault();
+      const toggled = activeReplayPlayer.togglePause();
+      if (toggled.restarted && activeReplayRecord) {
+        startReplayPlayback(activeReplayRecord);
+      } else {
+        updateReplayHud();
+      }
+      return;
+    }
+    if (e.code === "KeyR" && !e.repeat && activeReplayRecord) {
+      e.preventDefault();
+      startReplayPlayback(activeReplayRecord);
+      return;
+    }
     return;
   }
 
@@ -2188,13 +3229,11 @@ if (canvas) {
   });
 }
 
-// One-time gesture fallback to guarantee iOS Safari Web Audio unlock
+// One-time gesture fallback to guarantee Web Audio unlock (desktop direct replay links & iOS Safari)
 document.addEventListener(
   "pointerdown",
   () => {
-    if (isTouchDevice) {
-      audio.init();
-    }
+    audio.init();
   },
   { once: true, passive: true }
 );
@@ -2496,6 +3535,13 @@ if (btnFullscreenHud) {
   });
 }
 
+if (btnUnlockDismiss) {
+  btnUnlockDismiss.addEventListener("click", () => {
+    dismissUnlockCelebration();
+    btnUnlockDismiss.blur();
+  });
+}
+
 btnDropIn.addEventListener("click", () => {
   if (isTouchDevice) {
     enterFullscreenAndLockLandscape();
@@ -2520,6 +3566,85 @@ tabBtnLeaderboard.addEventListener("click", () => {
   tabBtnLeaderboard.blur();
 });
 
+if (tabBtnReplays) {
+  tabBtnReplays.addEventListener("click", () => {
+    setActiveMenuTab("replays");
+    tabBtnReplays.blur();
+  });
+}
+
+if (elReplaysFilterBar) {
+  elReplaysFilterBar.addEventListener("click", (e) => {
+    const btn = e.target.closest(".replays-filter-btn");
+    if (!btn || !btn.dataset.track) return;
+    replaysFilterTrack = btn.dataset.track;
+    const all = elReplaysFilterBar.querySelectorAll(".replays-filter-btn");
+    for (let i = 0; i < all.length; i++) {
+      all[i].classList.toggle("active", all[i] === btn);
+    }
+    renderReplaysTab();
+    btn.blur();
+  });
+}
+
+if (btnReplaysRefresh) {
+  btnReplaysRefresh.addEventListener("click", () => {
+    refreshReplaysList();
+    btnReplaysRefresh.blur();
+  });
+}
+
+if (elReplaysList) {
+  elReplaysList.addEventListener("click", (e) => {
+    const sortBtn = e.target.closest(".replays-sort-btn");
+    if (sortBtn && sortBtn.dataset.replaySort) {
+      toggleReplaysSort(sortBtn.dataset.replaySort);
+      sortBtn.blur();
+      return;
+    }
+    const watchBtn = e.target.closest("[data-watch-replay]");
+    if (watchBtn && watchBtn.dataset.watchReplay) {
+      audio.init();
+      loadAndStartReplayById(watchBtn.dataset.watchReplay);
+      watchBtn.blur();
+      return;
+    }
+    const copyBtn = e.target.closest("[data-copy-replay]");
+    if (copyBtn && copyBtn.dataset.copyReplay) {
+      const id = copyBtn.dataset.copyReplay;
+      const url = buildReplayShareUrl(id);
+      copyOrShareReplayUrl(url, "Tsuga Flow MTB Replay", null);
+      const prevText = copyBtn.textContent;
+      copyBtn.textContent = "Copied!";
+      setTimeout(() => {
+        copyBtn.textContent = prevText;
+      }, 1500);
+      copyBtn.blur();
+    }
+  });
+}
+
+if (btnPresetDefault) {
+  btnPresetDefault.addEventListener("click", () => {
+    setControlPreset("default");
+    btnPresetDefault.blur();
+  });
+}
+
+if (btnPresetSwitch) {
+  btnPresetSwitch.addEventListener("click", () => {
+    setControlPreset(controlPreset === "toms-way" ? "default" : "toms-way");
+    btnPresetSwitch.blur();
+  });
+}
+
+if (btnPresetToms) {
+  btnPresetToms.addEventListener("click", () => {
+    setControlPreset("toms-way");
+    btnPresetToms.blur();
+  });
+}
+
 tabPanelControls.addEventListener("mouseover", (e) => {
   const keyEl = e.target.closest(".kb-key.kb-active");
   if (keyEl) showKbDetail(keyEl);
@@ -2536,6 +3661,13 @@ tabPanelControls.addEventListener("click", (e) => {
 });
 
 elLeaderboardSections.addEventListener("click", (e) => {
+  const watchBtn = e.target.closest(".lb-watch-btn");
+  if (watchBtn && watchBtn.dataset.replayId) {
+    audio.init();
+    loadAndStartReplayById(watchBtn.dataset.replayId);
+    watchBtn.blur();
+    return;
+  }
   const btn = e.target.closest(".lb-sort-btn");
   if (!btn || !btn.dataset.sort) return;
   toggleLeaderboardSort(btn.dataset.sort);
@@ -2588,6 +3720,13 @@ btnCrashRestart.addEventListener("click", () => {
   btnCrashRestart.blur();
 });
 
+if (btnCrashShare) {
+  btnCrashShare.addEventListener("click", () => {
+    saveCurrentRunReplay(btnCrashShare, elCrashShareStatus);
+    btnCrashShare.blur();
+  });
+}
+
 btnCrashMenu.addEventListener("click", () => {
   openMainMenu();
   btnCrashMenu.blur();
@@ -2599,10 +3738,119 @@ btnPlayAgain.addEventListener("click", () => {
   btnPlayAgain.blur();
 });
 
+if (btnFinishShare) {
+  btnFinishShare.addEventListener("click", () => {
+    saveCurrentRunReplay(btnFinishShare, elFinishShareStatus);
+    btnFinishShare.blur();
+  });
+}
+
+for (const statusEl of [elCrashShareStatus, elFinishShareStatus]) {
+  if (!statusEl) continue;
+  statusEl.addEventListener("click", (e) => {
+    const copyBtn = e.target.closest("[data-copy-saved-id]");
+    if (copyBtn && copyBtn.dataset.copySavedId) {
+      const id = copyBtn.dataset.copySavedId;
+      const url = buildReplayShareUrl(id);
+      const title = lastRunMeta
+        ? `${lastRunMeta.playerName} on ${lastRunMeta.trackName} — Tsuga Flow MTB`
+        : "Tsuga Flow MTB Replay";
+      copyOrShareReplayUrl(url, title, null);
+      copyBtn.textContent = "Copied!";
+      setTimeout(() => {
+        copyBtn.textContent = "Copy Link";
+      }, 1500);
+      copyBtn.blur();
+      return;
+    }
+    const openReplaysBtn = e.target.closest("[data-open-replays]");
+    if (openReplaysBtn) {
+      openMainMenu();
+      setActiveMenuTab("replays");
+      openReplaysBtn.blur();
+    }
+  });
+}
+
 btnFinishMenu.addEventListener("click", () => {
   openMainMenu();
   btnFinishMenu.blur();
 });
+
+if (btnReplayToggle) {
+  btnReplayToggle.addEventListener("click", () => {
+    audio.init();
+    if (!activeReplayPlayer) return;
+    const toggled = activeReplayPlayer.togglePause();
+    if (toggled.restarted && activeReplayRecord) {
+      startReplayPlayback(activeReplayRecord);
+    } else {
+      updateReplayHud();
+    }
+    btnReplayToggle.blur();
+  });
+}
+
+if (btnReplayRestart) {
+  btnReplayRestart.addEventListener("click", () => {
+    audio.init();
+    if (activeReplayRecord) {
+      startReplayPlayback(activeReplayRecord);
+    }
+    btnReplayRestart.blur();
+  });
+}
+
+if (btnReplayCopy) {
+  btnReplayCopy.addEventListener("click", () => {
+    if (activeReplayRecord && activeReplayRecord.id) {
+      const url = buildReplayShareUrl(activeReplayRecord.id);
+      copyOrShareReplayUrl(
+        url,
+        `${activeReplayRecord.player_name} — Tsuga Flow MTB Replay`,
+        elReplayHudStatus
+      );
+    }
+    btnReplayCopy.blur();
+  });
+}
+
+if (btnReplayPlay) {
+  btnReplayPlay.addEventListener("click", () => {
+    clearReplayQueryParam();
+    activeReplayPlayer = null;
+    activeReplayRecord = null;
+    if (!isCharacterUnlocked(progress, activeCharacter.id)) {
+      activeCharacter = getCharacterById(progress.selectedCharacterId || CHARACTERS[0].id);
+      if (!isCharacterUnlocked(progress, activeCharacter.id)) activeCharacter = CHARACTERS[0];
+    }
+    if (!isTrackUnlocked(progress, activeTrack.id)) {
+      activeTrack = getTrackById(progress.selectedTrackId || TRACKS[0].id);
+      if (!isTrackUnlocked(progress, activeTrack.id)) activeTrack = TRACKS[0];
+    }
+    if (isTouchDevice) {
+      enterFullscreenAndLockLandscape();
+    }
+    requestTiltPermissionAndAttach();
+    startRun();
+    btnReplayPlay.blur();
+  });
+}
+
+if (btnReplayMenu) {
+  btnReplayMenu.addEventListener("click", () => {
+    openMainMenu();
+    btnReplayMenu.blur();
+  });
+}
+
+if (btnReplayLoadingMenu) {
+  btnReplayLoadingMenu.addEventListener("click", () => {
+    openMainMenu();
+    if (!progress.username) openUsernamePrompt();
+    btnReplayLoadingMenu.blur();
+  });
+}
 
 // Animation Loop with Fixed-Timestep Accumulator
 let lastTimestamp = performance.now();
@@ -2619,6 +3867,60 @@ function loop(now) {
     if (gameMenuStep === "rider" && tabPanelGame && !tabPanelGame.classList.contains("hidden")) {
       layoutTurntable(now);
     }
+  } else if (gameState === "replay" && activeReplayPlayer) {
+    accumulator = 0;
+    const replayVel = activeReplayPlayer.step(
+      frameDt,
+      bike,
+      {
+        onPopup: (x, y, text) => addPopup(x, y, text),
+        onConfirm: (levelText, trickText, ptsText, tierClass) =>
+          showTrickConfirm({ levelText, trickText, ptsText, tierClass }),
+        onScore: (delta) => {
+          audio.playTrickChime(delta >= 500);
+        },
+        onCrash: (x, y) => {
+          audio.playCrashSound();
+          spawnDirtParticles(x, y, 0, -80, 12, "#6F4E37");
+        },
+        onFinish: () => {
+          spawnFinishBurst(level.finishX, level.finishY);
+          audio.playTrickChime(true);
+        },
+        onBoost: (x, y) => {
+          spawnLandingDust(x, y, 0.7);
+          audio.playTireCrunchBurst(0.6, "dirt");
+        },
+      },
+      level
+    );
+    const replayAudioPaused =
+      activeReplayPlayer.isPaused() ||
+      activeReplayPlayer.isFinished() ||
+      (isTouchDevice && isPortraitOrientation());
+    audio.update(frameDt, bike, replayAudioPaused);
+    // Smooth replay camera tracking using interpolated velocity
+    const focusBody = bike.state.crashed ? bike.state.riderTorso : bike.state.frame;
+    const velLerp = 1 - Math.exp(-frameDt * 4.5);
+    cam.smoothVx += (replayVel.vx - cam.smoothVx) * velLerp;
+    cam.smoothVy += (replayVel.vy - cam.smoothVy) * velLerp;
+    const speed = Math.hypot(cam.smoothVx, cam.smoothVy);
+    const terrainY = level.getTerrainY(focusBody.position.x);
+    const altitude = Math.max(0, terrainY - focusBody.position.y - 60);
+    const aheadSlope = level.getSlopeAngle(focusBody.position.x + 150);
+    const slopeDrop = Math.max(0, Math.sin(aheadSlope) - 0.25) * 215;
+    const lookAheadX = bike.state.crashed ? 45 : clamp(185 + cam.smoothVx * 0.36, 130, 440);
+    const lookAheadY = bike.state.crashed ? -15 : clamp(cam.smoothVy * 0.22 + 24 + slopeDrop, -45, 290);
+    const posLerp = 1 - Math.exp(-frameDt * 8.0);
+    const zoomLerp = 1 - Math.exp(-frameDt * 3.2);
+    cam.x += (focusBody.position.x + lookAheadX - cam.x) * posLerp;
+    cam.y += (focusBody.position.y + lookAheadY - cam.y) * posLerp;
+    const speedZoomOut = clamp((speed - 230) / 1350, 0, 0.3);
+    const altZoomOut = clamp(altitude / 500, 0, 0.24);
+    cam.zoom += (clamp(1.0 - speedZoomOut - altZoomOut, 0.56, 1.0) - cam.zoom) * zoomLerp;
+
+    updateParticlesAndPopups(frameDt);
+    updateReplayHud();
   } else if (isTouchDevice && isPortraitOrientation()) {
     accumulator = 0;
     clearAllInputs();
@@ -2712,10 +4014,20 @@ window.__mtbGame = {
   openMainMenu,
 };
 
-// Boot into Pisgah Sketchbook Main Menu & prompt for rider username
-openMainMenu();
-openUsernamePrompt();
-updateLeaderboardStatusPill();
-refreshGlobalLeaderboards();
-updateAudioIcon();
+// Boot into Replay Mode if ?replay=<id> is in the URL; otherwise Pisgah Sketchbook Main Menu
+applyControlPresetUI();
+const bootReplayId = new URLSearchParams(window.location.search).get("replay");
+if (bootReplayId && bootReplayId.trim()) {
+  openMainMenu();
+  updateLeaderboardStatusPill();
+  refreshGlobalLeaderboards();
+  updateAudioIcon();
+  loadAndStartReplayById(bootReplayId.trim());
+} else {
+  openMainMenu();
+  openUsernamePrompt();
+  updateLeaderboardStatusPill();
+  refreshGlobalLeaderboards();
+  updateAudioIcon();
+}
 requestAnimationFrame(loop);
