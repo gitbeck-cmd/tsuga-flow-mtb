@@ -82,7 +82,7 @@ const MAX_DPR = 1.5;
 
 export function createRenderer(canvas) {
   const ctx = canvas.getContext("2d", { alpha: false });
-  const paperPattern = createPaperPattern(ctx);
+  let paperPattern = createPaperPattern(ctx);
 
   function resize() {
     const dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
@@ -100,8 +100,94 @@ export function createRenderer(canvas) {
 
   let view = resize();
 
-  // Draw misty layered Blue Ridge mountain silhouettes (seamless infinite parallax)
-  function drawBlueRidgeParallax(cam, _level, w, h) {
+  canvas.addEventListener("contextrestored", () => {
+    paperPattern = createPaperPattern(ctx);
+    view = resize();
+  });
+
+  // Draw misty Blue Ridge mountains OR Southern Utah stepped red-rock mesas
+  function drawBlueRidgeParallax(cam, level, w, h) {
+    const isDesert = level && level.theme && level.theme.biome === "desert";
+    if (isDesert) {
+      // Warm Southern Utah desert canyon sky gradient
+      const skyGrad = ctx.createLinearGradient(0, 0, 0, h * 0.72);
+      skyGrad.addColorStop(0, "rgba(232, 168, 120, 0.28)");
+      skyGrad.addColorStop(0.45, "rgba(245, 212, 174, 0.14)");
+      skyGrad.addColorStop(1, "rgba(192, 92, 52, 0.06)");
+      ctx.fillStyle = skyGrad;
+      ctx.fillRect(0, 0, w, h);
+
+      const mesaLayers = [
+        {
+          factorX: 0.045,
+          baseY: h * 0.45,
+          mesaWidth: 420,
+          amp: 78,
+          fill: "rgba(196, 108, 72, 0.13)",
+          stroke: "rgba(92, 42, 24, 0.22)",
+        },
+        {
+          factorX: 0.09,
+          baseY: h * 0.56,
+          mesaWidth: 340,
+          amp: 64,
+          fill: "rgba(182, 86, 48, 0.18)",
+          stroke: "rgba(74, 34, 20, 0.28)",
+        },
+        {
+          factorX: 0.15,
+          baseY: h * 0.67,
+          mesaWidth: 280,
+          amp: 48,
+          fill: "rgba(156, 68, 38, 0.22)",
+          stroke: "rgba(48, 24, 16, 0.34)",
+        },
+      ];
+
+      for (let i = 0; i < mesaLayers.length; i++) {
+        const L = mesaLayers[i];
+        const offsetY = L.baseY - cam.y * (L.factorX * 0.11);
+        const step = 28;
+
+        ctx.save();
+        ctx.beginPath();
+        for (let sx = -step; sx <= w + step; sx += step) {
+          const wx = sx + cam.x * L.factorX;
+          const cell = Math.floor(wx / L.mesaWidth);
+          const localT = (wx - cell * L.mesaWidth) / L.mesaWidth;
+          const hasMesa = hash(cell * 7.3 + i * 19.1) > 0.32;
+          const flatTop = -L.amp * (0.55 + hash(cell * 3.7 + i) * 0.5);
+          let profile = 12 * Math.sin(wx * 0.008 + i);
+          if (hasMesa) {
+            if (localT > 0.14 && localT < 0.26) {
+              const up = (localT - 0.14) / 0.12;
+              profile = flatTop * (up * up * (3 - 2 * up));
+            } else if (localT >= 0.26 && localT <= 0.72) {
+              profile = flatTop + Math.sin(wx * 0.014) * 2.5;
+            } else if (localT > 0.72 && localT < 0.85) {
+              const dn = 1 - (localT - 0.72) / 0.13;
+              profile = flatTop * (dn * dn * (3 - 2 * dn));
+            }
+          }
+          const sy = offsetY + profile;
+          if (sx === -step) ctx.moveTo(sx, sy);
+          else ctx.lineTo(sx, sy);
+        }
+
+        ctx.strokeStyle = L.stroke;
+        ctx.lineWidth = 1.3;
+        ctx.stroke();
+
+        ctx.lineTo(w + step, h + 120);
+        ctx.lineTo(-step, h + 120);
+        ctx.closePath();
+        ctx.fillStyle = L.fill;
+        ctx.fill();
+        ctx.restore();
+      }
+      return;
+    }
+
     const layers = [
       {
         factorX: 0.045,
@@ -199,7 +285,50 @@ export function createRenderer(canvas) {
         ctx.translate(sx, sy);
         ctx.rotate(tree.lean);
 
-        if (tree.type === "hemlock") {
+        if (tree.type === "sagebrush") {
+          // Sparse silvery-sage desert shrub cluster
+          ctx.fillStyle = `rgba(116, 134, 98, ${alpha * 0.85})`;
+          ctx.strokeStyle = `rgba(46, 36, 28, ${alpha * 0.95})`;
+          ctx.lineWidth = 1.2;
+          for (let b = -2; b <= 2; b++) {
+            const bx = b * (tw * 0.2);
+            const by = 18 - Math.abs(b) * 2 - hash(tree.seed + b) * 10;
+            const br = 10 + hash(tree.seed + b * 3) * 8;
+            ctx.beginPath();
+            ctx.ellipse(bx, by, br * 1.15, br * 0.85, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          }
+        } else if (tree.type === "yucca") {
+          // Spiky desert yucca / agave leaves
+          ctx.strokeStyle = `rgba(88, 114, 72, ${alpha * 1.2})`;
+          ctx.lineWidth = 2.0;
+          ctx.lineCap = "round";
+          for (let f = -3; f <= 3; f++) {
+            const ang = -Math.PI * 0.5 + f * 0.26;
+            const len = th * (0.68 + (3 - Math.abs(f)) * 0.08);
+            ctx.beginPath();
+            ctx.moveTo(0, 24);
+            ctx.quadraticCurveTo(Math.cos(ang) * len * 0.55, 24 + Math.sin(ang) * len * 0.45, Math.cos(ang) * len, 24 + Math.sin(ang) * len);
+            ctx.stroke();
+          }
+        } else if (tree.type === "butte-spire") {
+          // Tall weathered Utah sandstone spire / hoodoo silhouette
+          ctx.fillStyle = `rgba(182, 92, 54, ${alpha * 0.72})`;
+          ctx.strokeStyle = `rgba(54, 28, 18, ${alpha * 0.95})`;
+          ctx.lineWidth = 1.4;
+          const bw = tw * 0.65;
+          ctx.beginPath();
+          ctx.moveTo(-bw * 0.85, 65);
+          ctx.lineTo(-bw * 0.55, -th * 0.55);
+          ctx.lineTo(-bw * 0.36, -th * 0.92);
+          ctx.lineTo(bw * 0.32, -th * 0.96);
+          ctx.lineTo(bw * 0.52, -th * 0.5);
+          ctx.lineTo(bw * 0.9, 65);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        } else if (tree.type === "hemlock") {
           // Tall tapered Pisgah eastern hemlock with feathery tiered boughs
           ctx.strokeStyle = `rgba(30, 30, 30, ${alpha * 1.15})`;
           ctx.lineWidth = layerIdx === 0 ? 1.5 : 2.1;
@@ -407,30 +536,100 @@ export function createRenderer(canvas) {
         ctx.save();
         ctx.translate(sp.x, sy);
 
-        // Timber post
-        ctx.fillStyle = "#D8C8B4";
-        ctx.fillRect(-3, -64, 6, 68);
-        ctx.strokeStyle = COLORS.ink;
-        ctx.lineWidth = 1.8;
-        ctx.strokeRect(-3, -64, 6, 68);
+        if (sp.style === "steep-roll" || sp.sublabel) {
+          // Timber post
+          ctx.fillStyle = "#D8C8B4";
+          ctx.fillRect(-3.5, -92, 7, 96);
+          ctx.strokeStyle = COLORS.ink;
+          ctx.lineWidth = 1.8;
+          ctx.strokeRect(-3.5, -92, 7, 96);
 
-        // Diamond trail sign plate
-        ctx.beginPath();
-        ctx.moveTo(0, -96);
-        ctx.lineTo(24, -74);
-        ctx.lineTo(0, -52);
-        ctx.lineTo(-24, -74);
-        ctx.closePath();
-        ctx.fillStyle = "#E9C893";
-        ctx.fill();
-        ctx.strokeStyle = COLORS.ink;
-        ctx.lineWidth = 2.0;
-        ctx.stroke();
+          // Taller amber caution board for steep brake-check roll
+          ctx.fillStyle = "#F2C97D";
+          ctx.beginPath();
+          ctx.roundRect(-34, -118, 68, 56, 7);
+          ctx.fill();
+          ctx.strokeStyle = COLORS.ink;
+          ctx.lineWidth = 2.2;
+          ctx.stroke();
 
-        ctx.fillStyle = COLORS.ink;
-        ctx.font = "900 8.5px 'Trebuchet MS', sans-serif";
-        ctx.textAlign = "center";
-        ctx.fillText(sp.label, 0, -71);
+          // Tiny steep-downhill pitch or circular loop diagram icon
+          ctx.strokeStyle = COLORS.danger;
+          ctx.lineWidth = 2.2;
+          ctx.lineCap = "round";
+          if (sp.style === "loop") {
+            ctx.beginPath();
+            ctx.arc(-4, -99, 8.5, -Math.PI * 0.85, Math.PI * 0.55, false);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(2, -93);
+            ctx.lineTo(5, -90);
+            ctx.lineTo(-1, -89);
+            ctx.stroke();
+          } else if (sp.style === "booter") {
+            // Upward kicker ramp + parabolic send arc
+            ctx.beginPath();
+            ctx.moveTo(-20, -90);
+            ctx.lineTo(-8, -90);
+            ctx.lineTo(-1, -101);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(1, -102);
+            ctx.quadraticCurveTo(9, -110, 17, -96);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(12, -97);
+            ctx.lineTo(17, -96);
+            ctx.lineTo(17, -101);
+            ctx.stroke();
+          } else {
+            ctx.beginPath();
+            ctx.moveTo(-20, -108);
+            ctx.lineTo(-6, -108);
+            ctx.lineTo(10, -90);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(4, -90);
+            ctx.lineTo(10, -90);
+            ctx.lineTo(10, -96);
+            ctx.stroke();
+          }
+
+          ctx.fillStyle = COLORS.ink;
+          ctx.font = "900 10.5px 'Trebuchet MS', sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillText(sp.label, 2, -79);
+          if (sp.sublabel) {
+            ctx.fillStyle = COLORS.danger;
+            ctx.font = "900 8.5px 'Trebuchet MS', sans-serif";
+            ctx.fillText(sp.sublabel, 0, -68);
+          }
+        } else {
+          // Timber post
+          ctx.fillStyle = "#D8C8B4";
+          ctx.fillRect(-3, -64, 6, 68);
+          ctx.strokeStyle = COLORS.ink;
+          ctx.lineWidth = 1.8;
+          ctx.strokeRect(-3, -64, 6, 68);
+
+          // Diamond trail sign plate
+          ctx.beginPath();
+          ctx.moveTo(0, -96);
+          ctx.lineTo(24, -74);
+          ctx.lineTo(0, -52);
+          ctx.lineTo(-24, -74);
+          ctx.closePath();
+          ctx.fillStyle = "#E9C893";
+          ctx.fill();
+          ctx.strokeStyle = COLORS.ink;
+          ctx.lineWidth = 2.0;
+          ctx.stroke();
+
+          ctx.fillStyle = COLORS.ink;
+          ctx.font = "900 8.5px 'Trebuchet MS', sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillText(sp.label, 0, -71);
+        }
         ctx.restore();
       }
     }
@@ -533,7 +732,38 @@ export function createRenderer(canvas) {
       ctx.translate(prop.x, prop.y);
       ctx.scale(prop.flip * prop.scale, prop.scale);
 
-      if (prop.kind === "fern") {
+      if (prop.kind === "sage") {
+        // Desert sagebrush tuft
+        ctx.fillStyle = "rgba(124, 144, 108, 0.36)";
+        ctx.strokeStyle = "rgba(56, 72, 52, 0.75)";
+        ctx.lineWidth = 1.25;
+        for (let f = -2; f <= 2; f++) {
+          ctx.beginPath();
+          ctx.arc(f * 5, -5 - (2 - Math.abs(f)) * 2.5, 5.5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+      } else if (prop.kind === "scrub") {
+        // Dry desert scrub bunchgrass
+        ctx.strokeStyle = "rgba(148, 112, 62, 0.78)";
+        ctx.lineWidth = 1.3;
+        for (let g = -2; g <= 2; g++) {
+          sketchLine(ctx, g * 2.5, 2, g * 6 + 2, -13 - (2 - Math.abs(g)) * 2, prop.seed + g, 1.0);
+        }
+      } else if (prop.kind === "redstone") {
+        // Small jagged red sandstone chip beside trail
+        ctx.fillStyle = "rgba(184, 88, 52, 0.35)";
+        ctx.strokeStyle = COLORS.ink;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(-10, 4);
+        ctx.lineTo(-5, -5);
+        ctx.lineTo(4, -3);
+        ctx.lineTo(11, 4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      } else if (prop.kind === "fern") {
         // Pisgah sword fern fronds
         ctx.strokeStyle = COLORS.forest;
         ctx.lineWidth = 1.6;
@@ -585,71 +815,221 @@ export function createRenderer(canvas) {
     }
     ctx.restore();
 
-    // 3. Base Earth Fill + Watercolor Topsoil Band + Hand-Drawn Cross-Hatching
-    if (endIdx > startIdx) {
+    // 3. Base Earth Fill + Watercolor Topsoil Band + Hand-Drawn Cross-Hatching (split cleanly across open canyon voids)
+    const isDesert = level.theme && level.theme.biome === "desert";
+    const voidZones = level.voidZones || [];
+    const isPointInVoid = (px) => {
+      for (let vi = 0; vi < voidZones.length; vi++) {
+        if (px > voidZones[vi].startX && px < voidZones[vi].endX) return true;
+      }
+      return false;
+    };
+
+    const solidChunks = [];
+    let chunkStart = -1;
+    for (let i = startIdx; i <= endIdx; i++) {
+      if (isPointInVoid(pts[i].x)) {
+        if (chunkStart >= 0) {
+          if (i - 1 > chunkStart) solidChunks.push([chunkStart, i - 1]);
+          chunkStart = -1;
+        }
+      } else if (chunkStart < 0) {
+        chunkStart = i;
+      }
+    }
+    if (chunkStart >= 0 && endIdx > chunkStart) {
+      solidChunks.push([chunkStart, endIdx]);
+    }
+
+    // Draw open canyon chasm abyss shading behind terrain edges
+    for (let vi = 0; vi < voidZones.length; vi++) {
+      const vz = voidZones[vi];
+      if (vz.endX < minVisX - 80 || vz.startX > maxVisX + 80) continue;
+      const gapTop = Math.min(level.getTerrainY(vz.startX), level.getTerrainY(vz.endX)) + 20;
+      const gapBottom = maxVisY + 550;
+      const gapGrad = ctx.createLinearGradient(0, gapTop, 0, vz.deathY + 180);
+      gapGrad.addColorStop(0, "rgba(128, 52, 28, 0.0)");
+      gapGrad.addColorStop(0.55, "rgba(128, 52, 28, 0.16)");
+      gapGrad.addColorStop(1, "rgba(62, 24, 14, 0.34)");
+      ctx.save();
+      ctx.fillStyle = gapGrad;
+      ctx.fillRect(vz.startX, gapTop, vz.endX - vz.startX, Math.max(200, gapBottom - gapTop));
+      ctx.restore();
+    }
+
+    for (let ci = 0; ci < solidChunks.length; ci++) {
+      const cStart = solidChunks[ci][0];
+      const cEnd = solidChunks[ci][1];
+      const cMinX = pts[cStart].x;
+      const cMaxX = pts[cEnd].x;
       const bottomY = maxVisY + 550;
 
-      // Earth paper-tinted fill
+      // Earth paper-tinted fill (warm sandstone in desert, paper-dirt in Pisgah)
       ctx.save();
       ctx.beginPath();
-      ctx.moveTo(pts[startIdx].x, pts[startIdx].y);
-      for (let i = startIdx + 1; i <= endIdx; i++) {
+      ctx.moveTo(pts[cStart].x, pts[cStart].y);
+      for (let i = cStart + 1; i <= cEnd; i++) {
         ctx.lineTo(pts[i].x, pts[i].y);
       }
-      ctx.lineTo(pts[endIdx].x, bottomY);
-      ctx.lineTo(pts[startIdx].x, bottomY);
+      ctx.lineTo(pts[cEnd].x, bottomY);
+      ctx.lineTo(pts[cStart].x, bottomY);
       ctx.closePath();
-      ctx.fillStyle = COLORS.dirtFill;
+      ctx.fillStyle = (level.theme && level.theme.dirtFill) || COLORS.dirtFill;
       ctx.fill();
 
       // Clip inside earth polygon for topsoil wash & pen cross-hatching
       ctx.clip();
 
-      // Dirt-brown watercolor crust band right beneath trail surface
+      // Topsoil watercolor crust band right beneath trail surface
       ctx.beginPath();
-      ctx.moveTo(pts[startIdx].x, pts[startIdx].y);
-      for (let i = startIdx + 1; i <= endIdx; i++) {
+      ctx.moveTo(pts[cStart].x, pts[cStart].y);
+      for (let i = cStart + 1; i <= cEnd; i++) {
         ctx.lineTo(pts[i].x, pts[i].y);
       }
-      for (let i = endIdx; i >= startIdx; i--) {
-        ctx.lineTo(pts[i].x, pts[i].y + 26 + hash(i * 3.1) * 14);
+      for (let i = cEnd; i >= cStart; i--) {
+        ctx.lineTo(pts[i].x, pts[i].y + (isDesert ? 34 : 26) + hash(i * 3.1) * 14);
       }
       ctx.closePath();
       ctx.fillStyle = level.theme?.dirtWash || COLORS.dirtWash;
       ctx.fill();
 
-      // Subtle forest-green mossy strip along the very top edge
+      // Subtle ochre/moss strip along the very top edge
       ctx.beginPath();
-      ctx.moveTo(pts[startIdx].x, pts[startIdx].y);
-      for (let i = startIdx + 1; i <= endIdx; i++) {
+      ctx.moveTo(pts[cStart].x, pts[cStart].y);
+      for (let i = cStart + 1; i <= cEnd; i++) {
         ctx.lineTo(pts[i].x, pts[i].y);
       }
-      for (let i = endIdx; i >= startIdx; i--) {
+      for (let i = cEnd; i >= cStart; i--) {
         ctx.lineTo(pts[i].x, pts[i].y + 7 + hash(i * 5.7) * 5);
       }
       ctx.closePath();
       ctx.fillStyle = level.theme?.mossWash || "rgba(58, 90, 64, 0.18)";
       ctx.fill();
 
+      if (isDesert) {
+        // Horizontal & slanted Utah red-rock geological strata bands beneath sandstone crust
+        ctx.strokeStyle = "rgba(138, 56, 30, 0.24)";
+        ctx.lineWidth = 1.6;
+        const strataStart = Math.max(cMinX, Math.floor(minVisX / 36) * 36 - 40);
+        const strataEnd = Math.min(cMaxX, maxVisX + 80);
+        ctx.beginPath();
+        for (let sx = strataStart; sx <= strataEnd; sx += 36) {
+          const ty = level.getTerrainY(sx);
+          const off1 = 38 + hash(sx * 0.19) * 18;
+          ctx.moveTo(sx - 18, ty + off1);
+          ctx.lineTo(sx + 26, ty + off1 + 6);
+          const off2 = 82 + hash(sx * 0.41) * 26;
+          ctx.moveTo(sx - 12, ty + off2);
+          ctx.lineTo(sx + 32, ty + off2 + 4);
+        }
+        ctx.stroke();
+      }
+
       // Warm brown/orange autumn leaf-bed watercolor wash along steep leaf chutes
       if (level.leafZones && level.leafZones.length > 0) {
         for (let zi = 0; zi < level.leafZones.length; zi++) {
           const lz = level.leafZones[zi];
           if (lz.endX < minVisX - 80 || lz.startX > maxVisX + 80) continue;
+          const xStart = Math.max(lz.startX, minVisX - 60);
+          const xEnd = Math.min(lz.endX, maxVisX + 60);
+          if (xEnd <= xStart) continue;
           ctx.beginPath();
-          ctx.moveTo(lz.startX, level.getTerrainY(lz.startX));
-          for (let x = lz.startX + 20; x < lz.endX; x += 20) {
+          ctx.moveTo(xStart, level.getTerrainY(xStart));
+          for (let x = xStart + 20; x < xEnd; x += 20) {
             ctx.lineTo(x, level.getTerrainY(x));
           }
-          ctx.lineTo(lz.endX, level.getTerrainY(lz.endX));
-          ctx.lineTo(lz.endX, level.getTerrainY(lz.endX) + 14);
-          for (let x = lz.endX - 20; x > lz.startX; x -= 20) {
+          ctx.lineTo(xEnd, level.getTerrainY(xEnd));
+          ctx.lineTo(xEnd, level.getTerrainY(xEnd) + 14);
+          for (let x = xEnd - 20; x > xStart; x -= 20) {
             ctx.lineTo(x, level.getTerrainY(x) + 14);
           }
-          ctx.lineTo(lz.startX, level.getTerrainY(lz.startX) + 14);
+          ctx.lineTo(xStart, level.getTerrainY(xStart) + 14);
           ctx.closePath();
           ctx.fillStyle = "rgba(196, 102, 36, 0.34)";
           ctx.fill();
+        }
+      }
+
+      // Exposed granite rock face shading & strata lines along rock drops, slabs, rolls & rock gardens
+      if (level.rockZones && level.rockZones.length > 0) {
+        for (let rzi = 0; rzi < level.rockZones.length; rzi++) {
+          const rz = level.rockZones[rzi];
+          if (rz.endX < minVisX - 80 || rz.startX > maxVisX + 80) continue;
+          const xStart = Math.max(rz.startX, minVisX - 60);
+          const xEnd = Math.min(rz.endX, maxVisX + 60);
+          if (xEnd <= xStart) continue;
+
+          const depth = rz.kind === "roll" || rz.kind === "drop" ? 135 : 52;
+          const step = 18;
+
+          ctx.beginPath();
+          ctx.moveTo(xStart, level.getTerrainY(xStart));
+          for (let x = xStart + step; x < xEnd; x += step) {
+            ctx.lineTo(x, level.getTerrainY(x));
+          }
+          ctx.lineTo(xEnd, level.getTerrainY(xEnd));
+          ctx.lineTo(xEnd, level.getTerrainY(xEnd) + depth);
+          for (let x = xEnd - step; x > xStart; x -= step) {
+            ctx.lineTo(x, level.getTerrainY(x) + depth + hash(x * 0.21) * 18);
+          }
+          ctx.lineTo(xStart, level.getTerrainY(xStart) + depth);
+          ctx.closePath();
+          ctx.fillStyle = "#DDD9CE";
+          ctx.fill();
+          ctx.fillStyle = COLORS.graniteWash;
+          ctx.fill();
+
+          // Subtle pale granite highlight along the top crust
+          ctx.beginPath();
+          ctx.moveTo(xStart, level.getTerrainY(xStart));
+          for (let x = xStart + step; x < xEnd; x += step) {
+            ctx.lineTo(x, level.getTerrainY(x));
+          }
+          ctx.lineTo(xEnd, level.getTerrainY(xEnd));
+          ctx.lineTo(xEnd, level.getTerrainY(xEnd) + 8);
+          for (let x = xEnd - step; x > xStart; x -= step) {
+            ctx.lineTo(x, level.getTerrainY(x) + 8);
+          }
+          ctx.closePath();
+          ctx.fillStyle = "rgba(255, 253, 246, 0.42)";
+          ctx.fill();
+
+          // Crisp angled granite strata & fracture hatch lines across rock face
+          ctx.strokeStyle = "rgba(30, 30, 30, 0.30)";
+          ctx.lineWidth = 1.3;
+          const xBegin = Math.max(xStart + 12, Math.floor(minVisX / 24) * 24);
+          const xStop = Math.min(xEnd - 12, maxVisX + 40);
+          ctx.beginPath();
+          for (let rx = xBegin; rx <= xStop; rx += 24) {
+            const topY = level.getTerrainY(rx) + 6;
+            const len = (rz.kind === "roll" || rz.kind === "drop" ? 56 : 28) + hash(rx * 0.31) * 34;
+            ctx.moveTo(rx, topY);
+            ctx.lineTo(rx - len * 0.55, topY + len);
+            if (rz.kind === "roll" || rz.kind === "slab") {
+              ctx.moveTo(rx - 8, topY + 18);
+              ctx.lineTo(rx + 18, topY + 26);
+            }
+          }
+          ctx.stroke();
+
+          // Lush forest-green watercolor moss layer blanketing mossy rock rolls
+          if (rz.mossy) {
+            ctx.beginPath();
+            ctx.moveTo(xStart, level.getTerrainY(xStart));
+            for (let x = xStart + step; x < xEnd; x += step) {
+              ctx.lineTo(x, level.getTerrainY(x));
+            }
+            ctx.lineTo(xEnd, level.getTerrainY(xEnd));
+            ctx.lineTo(xEnd, level.getTerrainY(xEnd) + 24);
+            for (let x = xEnd - step; x > xStart; x -= step) {
+              const drip = (hash(x * 0.43 + 7) > 0.62 ? 14 : 0) + hash(x * 0.17) * 8;
+              ctx.lineTo(x, level.getTerrainY(x) + 22 + drip);
+            }
+            ctx.lineTo(xStart, level.getTerrainY(xStart) + 24);
+            ctx.closePath();
+            ctx.fillStyle = "rgba(52, 92, 56, 0.48)";
+            ctx.fill();
+          }
         }
       }
 
@@ -775,11 +1155,11 @@ export function createRenderer(canvas) {
       }
 
       // Sketchbook cross-hatching beneath the trail line
-      ctx.strokeStyle = "rgba(30, 30, 30, 0.17)";
+      ctx.strokeStyle = isDesert ? "rgba(110, 44, 24, 0.22)" : "rgba(30, 30, 30, 0.17)";
       ctx.lineWidth = 1.15;
       const hatchStep = 18;
-      const hxStart = Math.floor(minVisX / hatchStep) * hatchStep - 60;
-      const hxEnd = maxVisX + 120;
+      const hxStart = Math.max(cMinX, Math.floor(minVisX / hatchStep) * hatchStep - 60);
+      const hxEnd = Math.min(cMaxX, maxVisX + 120);
       ctx.beginPath();
       for (let hx = hxStart; hx <= hxEnd; hx += hatchStep) {
         const ty = level.getTerrainY(hx);
@@ -797,15 +1177,15 @@ export function createRenderer(canvas) {
       ctx.stroke();
       ctx.restore();
 
-      // Crisp double-stroked ink trail surface contour
+      // Crisp double-stroked ink trail surface contour (and vertical canyon wall drop edges)
       ctx.save();
       ctx.strokeStyle = COLORS.ink;
       ctx.lineWidth = 3.0;
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
       ctx.beginPath();
-      ctx.moveTo(pts[startIdx].x, pts[startIdx].y);
-      for (let i = startIdx + 1; i <= endIdx; i++) {
+      ctx.moveTo(pts[cStart].x, pts[cStart].y);
+      for (let i = cStart + 1; i <= cEnd; i++) {
         ctx.lineTo(pts[i].x, pts[i].y);
       }
       ctx.stroke();
@@ -814,12 +1194,45 @@ export function createRenderer(canvas) {
       ctx.strokeStyle = "rgba(30, 30, 30, 0.42)";
       ctx.lineWidth = 1.1;
       ctx.beginPath();
-      ctx.moveTo(pts[startIdx].x, pts[startIdx].y + 1.5);
-      for (let i = startIdx + 1; i <= endIdx; i++) {
+      ctx.moveTo(pts[cStart].x, pts[cStart].y + 1.5);
+      for (let i = cStart + 1; i <= cEnd; i++) {
         const jy = (hash(i * 9.1) - 0.5) * 2.2;
         ctx.lineTo(pts[i].x, pts[i].y + 1.5 + jy);
       }
       ctx.stroke();
+
+      // Draw crisp vertical sandstone canyon walls whenever this solid chunk terminates at an open void
+      if (voidZones.length > 0) {
+        ctx.strokeStyle = COLORS.ink;
+        ctx.lineWidth = 2.6;
+        for (let vi = 0; vi < voidZones.length; vi++) {
+          const vz = voidZones[vi];
+          if (Math.abs(pts[cEnd].x - vz.startX) <= 2) {
+            const lipX = pts[cEnd].x;
+            const lipY = pts[cEnd].y;
+            const wallDepth = Math.max(520, vz.deathY - lipY + 260);
+            ctx.beginPath();
+            ctx.moveTo(lipX, lipY);
+            for (let dy = 36; dy <= wallDepth; dy += 36) {
+              const jx = (hash(lipX + dy) - 0.5) * 6;
+              ctx.lineTo(lipX - 4 + jx, lipY + dy);
+            }
+            ctx.stroke();
+          }
+          if (Math.abs(pts[cStart].x - vz.endX) <= 2) {
+            const lipX = pts[cStart].x;
+            const lipY = pts[cStart].y;
+            const wallDepth = Math.max(520, vz.deathY - lipY + 260);
+            ctx.beginPath();
+            ctx.moveTo(lipX, lipY);
+            for (let dy = 36; dy <= wallDepth; dy += 36) {
+              const jx = (hash(lipX + dy + 9) - 0.5) * 6;
+              ctx.lineTo(lipX + 4 + jx, lipY + dy);
+            }
+            ctx.stroke();
+          }
+        }
+      }
       ctx.restore();
     }
 
@@ -849,6 +1262,307 @@ export function createRenderer(canvas) {
         ctx.restore();
       }
       ctx.restore();
+    }
+
+    // 3c. Thick Appalachian green moss cushions & hand-inked moss tufts on mossy rock zones
+    if (level.rockZones && level.rockZones.length > 0) {
+      const mossColors = ["#3A5A40", "#4E7A52", "#6B995E"];
+      for (let rzi = 0; rzi < level.rockZones.length; rzi++) {
+        const rz = level.rockZones[rzi];
+        if (!rz.mossy) continue;
+        if (rz.endX < minVisX - 60 || rz.startX > maxVisX + 60) continue;
+        const xStart = Math.max(rz.startX, minVisX - 60);
+        const xEnd = Math.min(rz.endX, maxVisX + 60);
+        if (xEnd <= xStart) continue;
+
+        ctx.save();
+        for (let mx = xStart; mx <= xEnd; mx += 16) {
+          const ty = level.getTerrainY(mx);
+          const slope = level.getSlopeAngle(mx);
+          const seed = mx * 0.37;
+          const rX = 9 + hash(seed) * 6;
+          const rY = 4.2 + hash(seed + 3.1) * 2.8;
+          const col = mossColors[Math.floor(hash(seed + 7.7) * mossColors.length)];
+
+          ctx.save();
+          ctx.translate(mx, ty + 1.5);
+          ctx.rotate(slope);
+          ctx.fillStyle = col;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, rX, rY, 0, Math.PI, Math.PI * 2);
+          ctx.closePath();
+          ctx.fill();
+          ctx.strokeStyle = "rgba(24, 42, 26, 0.72)";
+          ctx.lineWidth = 1.2;
+          ctx.stroke();
+
+          // Tiny sketchy moss-blade flicks
+          ctx.beginPath();
+          ctx.moveTo(-rX * 0.45, -1);
+          ctx.lineTo(-rX * 0.55, -rY * 1.25);
+          ctx.moveTo(0, -1);
+          ctx.lineTo(1, -rY * 1.4);
+          ctx.moveTo(rX * 0.45, -1);
+          ctx.lineTo(rX * 0.55, -rY * 1.2);
+          ctx.stroke();
+          ctx.restore();
+        }
+        ctx.restore();
+      }
+    }
+
+    // 3d. Hand-drawn Wooden Rampage Senders, Scaffolding & Cantilevered Step-Downs
+    if (level.woodStructures && level.woodStructures.length > 0) {
+      for (let wi = 0; wi < level.woodStructures.length; wi++) {
+        const ws = level.woodStructures[wi];
+        if (ws.x1 < minVisX - 100 || ws.x0 > maxVisX + 100) continue;
+
+        ctx.save();
+        const span = ws.x1 - ws.x0;
+        const postCount = Math.max(3, Math.round(span / 95));
+        const step = span / postCount;
+
+        const getSurfaceY = (wx) => {
+          if (ws.kind === "step-down") {
+            return ws.deckY0 + (wx - ws.x0) * (ws.tilt || 0);
+          }
+          return level.getTerrainY(wx);
+        };
+
+        // Timber scaffolding support posts & diagonal cross-bracing anchored into sandstone wall
+        const posts = [];
+        for (let p = 0; p <= postCount; p++) {
+          const px = ws.x0 + p * step;
+          const topY = getSurfaceY(px) + ws.deckThickness * 0.7;
+          const botY =
+            ws.kind === "step-down"
+              ? Math.max(topY + 42, level.getTerrainY(Math.min(px, ws.anchorX || px)) + 34)
+              : topY + (ws.postDepth || 180) * (0.35 + (p / postCount) * 0.65);
+          posts.push({ x: px, topY, botY });
+        }
+
+        // Diagonal X-bracing between adjacent posts
+        ctx.strokeStyle = "#8C6239";
+        ctx.lineWidth = 5.0;
+        ctx.lineCap = "round";
+        for (let p = 0; p < posts.length - 1; p++) {
+          const a = posts[p];
+          const b = posts[p + 1];
+          const midAy = a.topY + Math.min(115, (a.botY - a.topY) * 0.72);
+          const midBy = b.topY + Math.min(115, (b.botY - b.topY) * 0.72);
+          ctx.beginPath();
+          ctx.moveTo(a.x, a.topY + 4);
+          ctx.lineTo(b.x, midBy);
+          ctx.moveTo(b.x, b.topY + 4);
+          ctx.lineTo(a.x, midAy);
+          ctx.stroke();
+        }
+        ctx.strokeStyle = COLORS.ink;
+        ctx.lineWidth = 1.6;
+        for (let p = 0; p < posts.length - 1; p++) {
+          const a = posts[p];
+          const b = posts[p + 1];
+          const midAy = a.topY + Math.min(115, (a.botY - a.topY) * 0.72);
+          const midBy = b.topY + Math.min(115, (b.botY - b.topY) * 0.72);
+          ctx.beginPath();
+          ctx.moveTo(a.x, a.topY + 4);
+          ctx.lineTo(b.x, midBy);
+          ctx.moveTo(b.x, b.topY + 4);
+          ctx.lineTo(a.x, midAy);
+          ctx.stroke();
+        }
+
+        // Vertical upright support posts
+        for (let p = 0; p < posts.length; p++) {
+          const pt = posts[p];
+          const pw = 8;
+          ctx.fillStyle = "#B08254";
+          ctx.fillRect(pt.x - pw * 0.5, pt.topY, pw, pt.botY - pt.topY);
+          ctx.strokeStyle = COLORS.ink;
+          ctx.lineWidth = 2.0;
+          ctx.strokeRect(pt.x - pw * 0.5, pt.topY, pw, pt.botY - pt.topY);
+        }
+
+        // Top timber plank ramp deck
+        const deckStep = 18;
+        ctx.beginPath();
+        ctx.moveTo(ws.x0, getSurfaceY(ws.x0));
+        for (let x = ws.x0 + deckStep; x < ws.x1; x += deckStep) {
+          ctx.lineTo(x, getSurfaceY(x));
+        }
+        ctx.lineTo(ws.x1, getSurfaceY(ws.x1));
+        ctx.lineTo(ws.x1, getSurfaceY(ws.x1) + ws.deckThickness);
+        for (let x = ws.x1 - deckStep; x > ws.x0; x -= deckStep) {
+          ctx.lineTo(x, getSurfaceY(x) + ws.deckThickness);
+        }
+        ctx.lineTo(ws.x0, getSurfaceY(ws.x0) + ws.deckThickness);
+        ctx.closePath();
+        ctx.fillStyle = "#CFA06B";
+        ctx.fill();
+        ctx.strokeStyle = COLORS.ink;
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+
+        // Timber plank seams & bolt dots
+        ctx.strokeStyle = "rgba(30, 30, 30, 0.55)";
+        ctx.lineWidth = 1.25;
+        ctx.fillStyle = COLORS.ink;
+        for (let x = ws.x0 + 20; x < ws.x1 - 8; x += 22) {
+          const sy = getSurfaceY(x);
+          ctx.beginPath();
+          ctx.moveTo(x, sy + 1);
+          ctx.lineTo(x, sy + ws.deckThickness - 1);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(x - 10, sy + ws.deckThickness * 0.5, 1.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+    }
+
+    // 3e. Hand-drawn Wooden Rampage Loop-de-Loop (A-frame tower + 360 plank ring + base deck)
+    if (level.loops && level.loops.length > 0) {
+      for (let li = 0; li < level.loops.length; li++) {
+        const lp = level.loops[li];
+        const outerR = lp.r + 22;
+        if (lp.cx + outerR < minVisX - 140 || lp.cx - outerR > maxVisX + 140) continue;
+
+        ctx.save();
+
+        // A-frame timber scaffolding tower anchored onto red-rock deck
+        const deckY = lp.deckY;
+        const leftFootX = lp.cx - outerR - 58;
+        const rightFootX = lp.cx + outerR + 58;
+        const leftRimX = lp.cx - outerR * 0.94;
+        const rightRimX = lp.cx + outerR * 0.94;
+        const rimMidY = lp.cy + outerR * 0.12;
+        const topRimY = lp.cy - outerR + 10;
+
+        // Diagonal cross-bracing beams behind loop ring
+        ctx.strokeStyle = "#8C6239";
+        ctx.lineWidth = 6.0;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(leftFootX + 14, deckY);
+        ctx.lineTo(leftRimX + 24, topRimY + 60);
+        ctx.moveTo(leftRimX - 4, rimMidY);
+        ctx.lineTo(lp.cx - outerR * 0.42, deckY);
+        ctx.moveTo(rightFootX - 14, deckY);
+        ctx.lineTo(rightRimX - 24, topRimY + 60);
+        ctx.moveTo(rightRimX + 4, rimMidY);
+        ctx.lineTo(lp.cx + outerR * 0.42, deckY);
+        ctx.stroke();
+
+        ctx.strokeStyle = COLORS.ink;
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+
+        // Heavy A-frame timber legs supporting left & right sides of loop
+        const struts = [
+          [leftFootX, deckY, lp.cx - outerR * 0.65, topRimY + 28],
+          [lp.cx - outerR * 0.96, deckY, lp.cx - outerR * 0.96, lp.cy],
+          [rightFootX, deckY, lp.cx + outerR * 0.65, topRimY + 28],
+          [lp.cx + outerR * 0.96, deckY, lp.cx + outerR * 0.96, lp.cy],
+        ];
+        for (let s = 0; s < struts.length; s++) {
+          const [x0, y0, x1, y1] = struts[s];
+          ctx.strokeStyle = COLORS.ink;
+          ctx.lineWidth = 11;
+          ctx.beginPath();
+          ctx.moveTo(x0, y0);
+          ctx.lineTo(x1, y1);
+          ctx.stroke();
+          ctx.strokeStyle = "#B08254";
+          ctx.lineWidth = 7;
+          ctx.beginPath();
+          ctx.moveTo(x0, y0);
+          ctx.lineTo(x1, y1);
+          ctx.stroke();
+        }
+
+        // Flat wooden planked deck across loop base
+        const dLeft = lp.cx - outerR - 105;
+        const dRight = lp.cx + outerR + 105;
+        ctx.fillStyle = "#CFA06B";
+        ctx.strokeStyle = COLORS.ink;
+        ctx.lineWidth = 2.4;
+        ctx.fillRect(dLeft, deckY, dRight - dLeft, 18);
+        ctx.strokeRect(dLeft, deckY, dRight - dLeft, 18);
+        ctx.strokeStyle = "rgba(30, 30, 30, 0.5)";
+        ctx.lineWidth = 1.1;
+        for (let px = dLeft + 20; px < dRight - 8; px += 22) {
+          ctx.beginPath();
+          ctx.moveTo(px, deckY + 1);
+          ctx.lineTo(px, deckY + 17);
+          ctx.stroke();
+        }
+
+        // 360-degree wooden plank loop track ring (inner radius lp.r .. outerR)
+        ctx.beginPath();
+        ctx.arc(lp.cx, lp.cy, outerR, 0, Math.PI * 2, false);
+        ctx.arc(lp.cx, lp.cy, lp.r, 0, Math.PI * 2, true);
+        ctx.closePath();
+        ctx.fillStyle = "#CFA06B";
+        ctx.fill();
+
+        // Inner & outer dark ink borders
+        ctx.strokeStyle = COLORS.ink;
+        ctx.lineWidth = 2.8;
+        ctx.beginPath();
+        ctx.arc(lp.cx, lp.cy, outerR, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(lp.cx, lp.cy, lp.r, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Radial timber plank seams & bolt dots every 11.25 degrees
+        const seamStep = (Math.PI * 2) / 32;
+        ctx.lineWidth = 1.2;
+        ctx.strokeStyle = "rgba(30, 30, 30, 0.52)";
+        ctx.fillStyle = COLORS.ink;
+        for (let k = 0; k < 32; k++) {
+          const a = k * seamStep;
+          const ca = Math.cos(a);
+          const sa = Math.sin(a);
+          ctx.beginPath();
+          ctx.moveTo(lp.cx + ca * lp.r, lp.cy + sa * lp.r);
+          ctx.lineTo(lp.cx + ca * outerR, lp.cy + sa * outerR);
+          ctx.stroke();
+
+          const midR = lp.r + 11;
+          ctx.beginPath();
+          ctx.arc(
+            lp.cx + Math.cos(a + seamStep * 0.5) * midR,
+            lp.cy + Math.sin(a + seamStep * 0.5) * midR,
+            1.4,
+            0,
+            Math.PI * 2
+          );
+          ctx.fill();
+        }
+
+        // Subtle painted red directional chevrons on lower-right entry arc
+        ctx.strokeStyle = "rgba(166, 61, 45, 0.72)";
+        ctx.lineWidth = 2.4;
+        for (const a of [0.85, 0.52, 0.2]) {
+          const rMid = lp.r + 11;
+          const cx = lp.cx + Math.cos(a) * rMid;
+          const cy = lp.cy + Math.sin(a) * rMid;
+          const tangentAng = a - Math.PI * 0.5;
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(tangentAng);
+          ctx.beginPath();
+          ctx.moveTo(-4, -4);
+          ctx.lineTo(3, 0);
+          ctx.lineTo(-4, 4);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        ctx.restore();
+      }
     }
 
     // 4. Granite Stone Ledges (Section 3)
@@ -911,9 +1625,15 @@ export function createRenderer(canvas) {
       }
       ctx.closePath();
 
-      ctx.fillStyle = b.jagged ? "#DFDCD3" : "#E7E4DC";
+      ctx.fillStyle = b.isDesert
+        ? b.jagged
+          ? "#D88962"
+          : "#DF9A76"
+        : b.jagged
+        ? "#DFDCD3"
+        : "#E7E4DC";
       ctx.fill();
-      ctx.fillStyle = COLORS.graniteWash;
+      ctx.fillStyle = b.isDesert ? "rgba(168, 72, 38, 0.28)" : COLORS.graniteWash;
       ctx.fill();
 
       if (b.hasMoss) {
@@ -1429,13 +2149,36 @@ export function createRenderer(canvas) {
       ctx.stroke();
     }
 
-    // Dropper Seatpost & Saddle (slammed low on Dirt Jumper)
-    ctx.strokeStyle = COLORS.ink;
-    ctx.lineWidth = 3.2;
-    ctx.beginPath();
-    ctx.moveTo(seatCollar.x, seatCollar.y);
-    ctx.lineTo(saddle.x, saddle.y);
-    ctx.stroke();
+    // Dropper Seatpost & Saddle (slammed low on Dirt Jumper; Kashima gold on Fox Factory builds)
+    if (vis && vis.goldSeatpost) {
+      ctx.strokeStyle = COLORS.ink;
+      ctx.lineWidth = 5.4;
+      ctx.beginPath();
+      ctx.moveTo(seatCollar.x, seatCollar.y);
+      ctx.lineTo(saddle.x, saddle.y);
+      ctx.stroke();
+
+      ctx.strokeStyle = stanchionColor;
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.moveTo(seatCollar.x, seatCollar.y);
+      ctx.lineTo(saddle.x, saddle.y);
+      ctx.stroke();
+
+      ctx.strokeStyle = stanchionHi;
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(seatCollar.x, seatCollar.y);
+      ctx.lineTo(saddle.x, saddle.y);
+      ctx.stroke();
+    } else {
+      ctx.strokeStyle = COLORS.ink;
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.moveTo(seatCollar.x, seatCollar.y);
+      ctx.lineTo(saddle.x, saddle.y);
+      ctx.stroke();
+    }
 
     // Saddle pad
     const saddleHalf = isHardtail ? 8.5 : 10.5;
@@ -2073,7 +2816,7 @@ export function createRenderer(canvas) {
         ctx.lineWidth = 0.8;
         ctx.stroke();
       } else if (pt.kind === "dust") {
-        ctx.strokeStyle = "rgba(111, 78, 55, 0.55)";
+        ctx.strokeStyle = pt.color || "rgba(111, 78, 55, 0.55)";
         ctx.lineWidth = 1.6;
         ctx.beginPath();
         ctx.arc(pt.x, pt.y, pt.size * (1.4 - alpha * 0.5), 0, Math.PI * 2);
@@ -2285,6 +3028,275 @@ export function createRenderer(canvas) {
     ctx.restore();
   }
 
+  // Advancing sketchbook thunderstorm weather front (unclipped organic leading edge)
+  function drawThunderstorm(storm, cam, effZoom, w, h, time) {
+    if (!storm || !storm.active) return;
+
+    const frontScreenX = w * 0.5 + (storm.frontX - cam.x) * effZoom;
+    if (!Number.isFinite(frontScreenX) || frontScreenX < -280) return;
+
+    // Layer A: Wide, smooth sky darkening wash (no sharp vertical band)
+    const washStart = frontScreenX - 300;
+    const washEnd = frontScreenX + 260;
+    if (washEnd > 0) {
+      const grad = ctx.createLinearGradient(washStart, 0, washEnd, 0);
+      grad.addColorStop(0.0, "rgba(16, 22, 32, 0.48)");
+      grad.addColorStop(0.42, "rgba(20, 26, 36, 0.36)");
+      grad.addColorStop(0.62, "rgba(24, 31, 42, 0.20)");
+      grad.addColorStop(0.82, "rgba(28, 36, 48, 0.08)");
+      grad.addColorStop(1.0, "rgba(28, 36, 48, 0)");
+      ctx.save();
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, Math.min(w, Math.max(0, washEnd)), h);
+      ctx.restore();
+    }
+
+    // Layer B: Unclipped 3-zone feathered slanted rain streaks (no vertical cutoff)
+    {
+      ctx.save();
+      const dx = 14;
+      const dy = 38;
+      const rainSpan = w + 260;
+      const streakCount = 160;
+      ctx.lineCap = "round";
+
+      for (let i = 0; i < streakCount; i++) {
+        const h1 = hash(i * 17.3 + 3.1);
+        const h2 = hash(i * 31.7 + 9.4);
+        const h3 = hash(i * 47.9 + 1.7);
+        const rawX =
+          (((h1 * rainSpan - cam.x * effZoom * 0.55) % rainSpan) + rainSpan) % rainSpan - 40;
+        const speedMult = 0.85 + h3 * 0.35;
+        const rawY = ((h2 * (h + 80) + time * 680 * speedMult) % (h + 80)) - 40;
+        const x0 = rawX + (rawY / (h + 80)) * 22;
+        const y0 = rawY;
+        const aheadOfCore = x0 - frontScreenX;
+
+        if (x0 < -30 || x0 > w + 30 || aheadOfCore > 220) continue;
+
+        let density = 1.0;
+        let alphaMult = 1.0;
+        let lenMult = 1.0;
+
+        if (aheadOfCore > 95) {
+          // Leading edge: sparse, scattered stray drops drifting ahead
+          const t = (aheadOfCore - 95) / 125;
+          density = 0.28 * (1 - t);
+          alphaMult = 0.45 * (1 - t * 0.82);
+          lenMult = 0.78 - t * 0.28;
+        } else if (aheadOfCore > -40) {
+          // Mid-transition: staggered thinning
+          const t = (aheadOfCore + 40) / 135;
+          density = 1.0 - t * 0.72;
+          alphaMult = 1.0 - t * 0.55;
+          lenMult = 1.0 - t * 0.22;
+        }
+
+        const keepRoll = hash(i * 73.1 + 11.7);
+        if (keepRoll > density) continue;
+
+        const scale = (0.75 + h3 * 0.45) * lenMult;
+        ctx.strokeStyle =
+          i % 3 === 0
+            ? `rgba(235, 240, 246, ${(0.38 * alphaMult).toFixed(3)})`
+            : `rgba(24, 32, 44, ${(0.54 * alphaMult).toFixed(3)})`;
+        ctx.lineWidth = (i % 4 === 0 ? 1.7 : 1.15) * (0.75 + 0.25 * lenMult);
+        ctx.beginPath();
+        ctx.moveTo(x0, y0);
+        ctx.lineTo(x0 - dx * scale, y0 + dy * scale);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // Layer C: Unclipped soft lightning flash & core bolt
+    if (storm.lightningFlash > 0.02) {
+      const flashAlpha = Math.min(1, storm.lightningFlash);
+      const flashEnd = frontScreenX + 180;
+      if (flashEnd > 0) {
+        ctx.save();
+        const fGrad = ctx.createLinearGradient(frontScreenX - 240, 0, flashEnd, 0);
+        fGrad.addColorStop(0, `rgba(240, 248, 255, ${(flashAlpha * 0.28).toFixed(3)})`);
+        fGrad.addColorStop(1, "rgba(240, 248, 255, 0)");
+        ctx.fillStyle = fGrad;
+        ctx.fillRect(0, 0, Math.min(w, flashEnd), h);
+
+        ctx.fillStyle = `rgba(245, 250, 255, ${(flashAlpha * 0.06).toFixed(3)})`;
+        ctx.fillRect(0, 0, w, h);
+
+        if (frontScreenX > 40) {
+          const seed = storm.lightningSeed || 1;
+          const boltStartX = Math.max(
+            28,
+            Math.min(w - 28, frontScreenX - 55 - ((seed * 67) % 130))
+          );
+          const boltStartY = Math.min(90, h * 0.14);
+          const boltEndY = h * 0.72;
+          const segments = 7;
+
+          ctx.beginPath();
+          ctx.moveTo(boltStartX, boltStartY);
+          let bx = boltStartX;
+          for (let s = 1; s <= segments; s++) {
+            const t = s / segments;
+            const jitter = (hash(seed * 19.3 + s * 7.1) - 0.48) * 34;
+            bx += jitter;
+            const by = boltStartY + (boltEndY - boltStartY) * t;
+            ctx.lineTo(bx, by);
+          }
+
+          ctx.strokeStyle = `rgba(42, 52, 68, ${(flashAlpha * 0.85).toFixed(3)})`;
+          ctx.lineWidth = 6;
+          ctx.lineJoin = "round";
+          ctx.stroke();
+
+          ctx.strokeStyle = `rgba(255, 251, 230, ${flashAlpha.toFixed(3)})`;
+          ctx.lineWidth = 2.6;
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+    }
+
+    // Layer D: Staggered wind wisps (spread organically across storm edge)
+    if (frontScreenX > -140 && frontScreenX < w + 80) {
+      ctx.save();
+      ctx.lineCap = "round";
+      const wispOffsets = [-60, -24, 14, 48, 88, 125];
+      for (let g = 0; g < wispOffsets.length; g++) {
+        const yOff = ((g * 0.15 + 0.14 + ((time * 0.42 + g * 0.17) % 0.16)) * h) % h;
+        const xOff = frontScreenX + wispOffsets[g];
+        if (xOff < -30 || xOff > w + 30) continue;
+        const edgeRatio = Math.max(0.22, 1 - Math.max(0, wispOffsets[g]) / 160);
+        const wave = Math.sin(time * 8.5 + g * 2.1) * 6;
+        ctx.strokeStyle =
+          g % 2 === 0
+            ? `rgba(30, 38, 52, ${(0.44 * edgeRatio).toFixed(3)})`
+            : `rgba(74, 88, 108, ${(0.36 * edgeRatio).toFixed(3)})`;
+        ctx.lineWidth = g % 2 === 0 ? 1.9 : 1.4;
+        ctx.beginPath();
+        ctx.moveTo(xOff, yOff);
+        ctx.quadraticCurveTo(xOff + 14, yOff + 14 + wave, xOff - 10, yOff + 34);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // Layer E: Organic, unclipped rolling cloudbank & anvil wisps
+    if (frontScreenX > -240) {
+      const cloudMaxY = Math.min(132, h * 0.22);
+      const step = 48;
+      const coreCloudRight = Math.min(w + 60, frontScreenX - 10);
+      ctx.save();
+
+      // Main rolling canopy (anchored softly up to dense core edge)
+      if (coreCloudRight >= -80) {
+        const maxIdx = Math.ceil(coreCloudRight / step);
+        // Back canopy puffs (#2B3442)
+        for (let idx = -2; idx <= maxIdx; idx++) {
+          const cx = idx * step;
+          const r = 32 + hash(idx * 3.17 + 5) * 22;
+          const cy =
+            cloudMaxY * (0.38 + hash(idx * 5.13 + 2) * 0.22) +
+            Math.sin(idx * 0.9 + time * 0.8) * 3;
+          ctx.fillStyle = "#2B3442";
+          ctx.strokeStyle = "#141920";
+          ctx.lineWidth = 2.0;
+          ctx.beginPath();
+          ctx.arc(cx + 18, cy, r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+
+        // Front canopy puffs (#1E2530) with hand-inked outline & diagonal hatching
+        for (let idx = -2; idx <= maxIdx; idx++) {
+          const cx = idx * step;
+          const r = 28 + hash(idx * 4.71 + 11) * 20;
+          const cy =
+            cloudMaxY * (0.28 + hash(idx * 6.37 + 9) * 0.20) +
+            Math.cos(idx * 1.1 + time * 0.9) * 2.5;
+          ctx.fillStyle = "#1E2530";
+          ctx.beginPath();
+          ctx.arc(cx + 4, cy, r, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = "#141920";
+          ctx.lineWidth = 2.2;
+          ctx.stroke();
+
+          ctx.strokeStyle = "rgba(14, 18, 24, 0.55)";
+          ctx.lineWidth = 1.1;
+          for (let k = -1; k <= 1; k++) {
+            const hx = cx + 4 + k * 8;
+            const hy = cy + r * 0.38;
+            ctx.beginPath();
+            ctx.moveTo(hx - 5, hy + 5);
+            ctx.lineTo(hx + 6, hy - 5);
+            ctx.stroke();
+          }
+        }
+      }
+
+      // Staggered organic leading-edge puffs & forward anvil wisps (jutting naturally right)
+      const leadPuffs = [
+        // Towering forward anvil tendrils (drawn behind dense front puffs)
+        { dx: 196, yFrac: 0.15, r: 22, layer: "wisp", alpha: 0.36 },
+        { dx: 168, yFrac: 0.21, r: 28, layer: "wisp", alpha: 0.48 },
+        { dx: 132, yFrac: 0.18, r: 34, layer: "wisp", alpha: 0.62 },
+        { dx: 95, yFrac: 0.26, r: 39, layer: "back", alpha: 0.78 },
+        // Lower scud wisps & mid-canopy puffs
+        { dx: 82, yFrac: 0.56, r: 25, layer: "wisp", alpha: 0.52 },
+        { dx: 62, yFrac: 0.36, r: 38, layer: "back", alpha: 0.88 },
+        { dx: 46, yFrac: 0.62, r: 27, layer: "back", alpha: 0.72 },
+        { dx: 38, yFrac: 0.22, r: 34, layer: "front", alpha: 0.92 },
+        { dx: 12, yFrac: 0.44, r: 42, layer: "front", alpha: 0.96 },
+        { dx: 5, yFrac: 0.68, r: 26, layer: "back", alpha: 0.80 },
+        { dx: -18, yFrac: 0.30, r: 44, layer: "front", alpha: 1.0 },
+      ];
+
+      for (let i = 0; i < leadPuffs.length; i++) {
+        const p = leadPuffs[i];
+        const px = frontScreenX + p.dx;
+        if (px + p.r < -20 || px - p.r > w + 40) continue;
+        const py = cloudMaxY * p.yFrac + Math.sin(time * 0.9 + i * 1.4) * 3;
+        ctx.save();
+        ctx.globalAlpha = p.alpha;
+        if (p.layer === "front") {
+          ctx.fillStyle = "#1E2530";
+          ctx.strokeStyle = "#141920";
+          ctx.lineWidth = 2.2;
+        } else if (p.layer === "back") {
+          ctx.fillStyle = "#2B3442";
+          ctx.strokeStyle = "#141920";
+          ctx.lineWidth = 1.9;
+        } else {
+          ctx.fillStyle = "#3A4658";
+          ctx.strokeStyle = "rgba(20, 25, 32, 0.72)";
+          ctx.lineWidth = 1.6;
+        }
+        ctx.beginPath();
+        ctx.arc(px, py, p.r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        if (p.layer === "front") {
+          ctx.strokeStyle = "rgba(14, 18, 24, 0.5)";
+          ctx.lineWidth = 1.1;
+          for (let k = -1; k <= 1; k++) {
+            const hx = px + k * 8;
+            const hy = py + p.r * 0.38;
+            ctx.beginPath();
+            ctx.moveTo(hx - 5, hy + 5);
+            ctx.lineTo(hx + 6, hy - 5);
+            ctx.stroke();
+          }
+        }
+        ctx.restore();
+      }
+
+      ctx.restore();
+    }
+  }
+
   // Main render entry point
   function render({
     cam,
@@ -2298,13 +3310,21 @@ export function createRenderer(canvas) {
     introQuote = null,
     compactHud = false,
     trickConfirmActive = false,
+    thunderstorm = null,
   }) {
-    const { w, h } = view;
+    const { w, h, dpr } = view;
 
-    // 1. Textured sketchbook paper background
+    // 1. Always re-apply DPR transform & solid paper base before pattern (immune to GPU context resets)
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = "source-over";
     ctx.save();
-    ctx.fillStyle = paperPattern || COLORS.paper;
+    ctx.fillStyle = COLORS.paper;
     ctx.fillRect(0, 0, w, h);
+    if (paperPattern) {
+      ctx.fillStyle = paperPattern;
+      ctx.fillRect(0, 0, w, h);
+    }
     ctx.restore();
 
     // 2. Parallax Pisgah National Forest environment
@@ -2344,6 +3364,10 @@ export function createRenderer(canvas) {
     drawIntroQuoteBubble(bike, introQuote);
 
     ctx.restore();
+
+    if (thunderstorm && thunderstorm.active) {
+      drawThunderstorm(thunderstorm, cam, effZoom, w, h, time);
+    }
 
     if (compactHud) {
       drawCompactHudPopups(popups, w, h, trickConfirmActive);

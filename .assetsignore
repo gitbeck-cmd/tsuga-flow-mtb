@@ -1,0 +1,5 @@
+worker.js
+wrangler.jsonc
+serve.ps1
+.gitignore
+.assetsignore

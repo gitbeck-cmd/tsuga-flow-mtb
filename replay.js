@@ -269,7 +269,7 @@ export function createReplayPlayer(record) {
     st.isPedaling = pedalSpeed > 1.2;
     st.frontCompressVel = (f1[13] - f0[13]) / dtFrames;
     st.rearCompressVel = (f1[14] - f0[14]) / dtFrames;
-    st.bottomOutPulse = st.frontTravel > 0.88 || st.rearTravel > 0.88 ? 0.45 : 0;
+    st.bottomOutPulse = st.frontTravel > 0.94 || st.rearTravel > 0.94 ? 0.55 : 0;
 
     if (level && typeof level.getTerrainY === "function") {
       const wheelR = (st.dims && st.dims.wheelRadius) || 26;
@@ -281,8 +281,9 @@ export function createReplayPlayer(record) {
       st.rearSurface = "dirt";
       st.frontSurface = "dirt";
       st.isSkidding = anyGrounded && vx > 180 && rearOmega < 0.04;
-      if (!prevAnyGrounded && anyGrounded && vy > 160) {
-        st.lastLandingImpact = Math.min(8, vy / 80);
+      st.isBraking = st.isSkidding;
+      if (!prevAnyGrounded && anyGrounded && vy > 360) {
+        st.lastLandingImpact = Math.min(14, vy / 60);
       }
       prevAnyGrounded = anyGrounded;
     }

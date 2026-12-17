@@ -150,6 +150,8 @@ export function createBike(world, spawnX, rawSpawnY, character = CHARACTERS[0], 
   const torsoHalfH = 15 * riderScale;
   const headRadius = 11.5 * (0.82 + 0.18 * riderScale);
   const hardImpactCrashSpeed = opts.hardImpactCrashSpeed || 0;
+  const hardImpactCrashReason =
+    opts.hardImpactCrashReason || "Overshot the steep chute! Brake before the drop-in!";
   const dims = {
     ...BIKE_DIMS,
     ...(phys.dimsOverrides || {}),
@@ -400,6 +402,8 @@ export function createBike(world, spawnX, rawSpawnY, character = CHARACTERS[0], 
     frontSurface: "dirt",
     rearNormal: { x: 0, y: -1 },
     frontNormal: { x: 0, y: -1 },
+    airTime: 0,
+    lastAirTime: 0,
     lastLandingImpact: 0,
     frameGrounded: false,
 
@@ -448,6 +452,7 @@ export function createBike(world, spawnX, rawSpawnY, character = CHARACTERS[0], 
     // Crash / ragdoll state
     crashed: false,
     crashReason: "",
+    loopFallCrash: false,
     ragdollTime: 0,
     graceTimer: 0.35, // brief spawn settle grace
 
@@ -1037,7 +1042,7 @@ export function createBike(world, spawnX, rawSpawnY, character = CHARACTERS[0], 
   }
 
   // Fixed-timestep update called at 120 Hz from main.js
-  function step(dt, input, slopeAngle = 0, onJumpLip = false, onLeaves = false) {
+  function step(dt, input, slopeAngle = 0, onJumpLip = false, onLeaves = false, loopCtx = null) {
     state.graceTimer = Math.max(0, state.graceTimer - dt);
     state.lipBoostPulse = false;
     state.prevFrontTravel = state.frontTravel;
@@ -1075,12 +1080,28 @@ export function createBike(world, spawnX, rawSpawnY, character = CHARACTERS[0], 
     const frontGrounded = state.frontContacts > 0;
     const anyGrounded = rearGrounded || frontGrounded;
     const airborne = !anyGrounded;
+    if (airborne) {
+      state.airTime += dt;
+      state.lastAirTime = state.airTime;
+    } else {
+      state.airTime = 0;
+    }
     state.onLeaves = Boolean(onLeaves && anyGrounded);
 
     // 2. Pedal (D / Right Arrow) & Character Speed Scaling
     state.isPedaling = Boolean(input.pedal);
     const rw = getOmega(rearWheel);
-    const speedX = getVel(frame).x;
+    const fvLoop = getVel(frame);
+    let speedForward = fvLoop.x;
+    let loopTx = 1;
+    let loopTy = 0;
+    if (loopCtx) {
+      const lTheta = Math.atan2(frame.position.y - loopCtx.cy, frame.position.x - loopCtx.cx);
+      loopTx = Math.sin(lTheta);
+      loopTy = -Math.cos(lTheta);
+      speedForward = fvLoop.x * loopTx + fvLoop.y * loopTy;
+    }
+
     if (input.pedal && rearGrounded) {
       const maxOmega = phys.pedalMaxOmega;
       if (rw < maxOmega) {
@@ -1088,11 +1109,13 @@ export function createBike(world, spawnX, rawSpawnY, character = CHARACTERS[0], 
           0.032 * phys.pedalForceMult * (1 - clamp(rw / maxOmega, 0, 0.85));
         Body.setAngularVelocity(rearWheel, rw + torqueBoost);
       }
-      if (speedX < phys.pedalMaxSpeedX) {
-        const taper = 1 - clamp(speedX / phys.pedalMaxSpeedX, 0, 1);
+      const pedalMax = loopCtx ? Math.max(phys.pedalMaxSpeedX, 12.2) : phys.pedalMaxSpeedX;
+      if (speedForward < pedalMax) {
+        const taper = 1 - clamp(speedForward / pedalMax, 0, 1);
+        const fMag = 0.0058 * phys.pedalForceMult * taper;
         Body.applyForce(rearWheel, rearWheel.position, {
-          x: 0.0058 * phys.pedalForceMult * taper,
-          y: 0,
+          x: loopTx * fMag,
+          y: loopTy * fMag,
         });
       }
       state.pedalAngle += 0.16;
@@ -1102,18 +1125,73 @@ export function createBike(world, spawnX, rawSpawnY, character = CHARACTERS[0], 
       state.pedalAngle += wrapAngle(targetAngle - state.pedalAngle) * 0.08;
     }
 
+    // Speed-gated Loop-de-Loop centripetal grip & chord assist (fail/brake on upper loop -> fall off!)
+    let loopGuiding = false;
+    if (loopCtx && !state.crashed) {
+      const lTheta = Math.atan2(frame.position.y - loopCtx.cy, frame.position.x - loopCtx.cx);
+      const rx = Math.cos(lTheta);
+      const ry = Math.sin(lTheta);
+      const tx = Math.sin(lTheta);
+      const ty = -Math.cos(lTheta);
+      const fv = getVel(frame);
+      const vt = fv.x * tx + fv.y * ty;
+      const vr = fv.x * rx + fv.y * ry;
+      const minVt = loopCtx.minHoldVt ?? 3.0;
+      const isUpperHalf = frame.position.y < loopCtx.cy + loopCtx.r * 0.15;
+      const nearLoopSurface = anyGrounded || state.groundCoyoteTimer > 0;
+
+      if (!input.brake && !state.loopFallCrash && nearLoopSurface && vt >= minVt) {
+        loopGuiding = true;
+        const climbComp = Math.max(0, -ty) * 0.162;
+        const speedAssist = vt < 8.5 ? (8.5 - vt) * 0.012 : 0;
+        const tBoost = climbComp + speedAssist;
+        const rPress = vr < 0.55 ? Math.max(0, -ry) * 0.165 + 0.03 : 0;
+        for (let i = 0; i < bikeAssembly.length; i++) {
+          const b = bikeAssembly[i];
+          const bv = getVel(b);
+          Body.setVelocity(b, {
+            x: bv.x + tx * tBoost + rx * rPress,
+            y: bv.y + ty * tBoost + ry * rPress,
+          });
+        }
+        const targetWheelSpin = Math.max(vt + tBoost, minVt) / dims.wheelRadius;
+        if (getOmega(rearWheel) < targetWheelSpin) {
+          Body.setAngularVelocity(rearWheel, targetWheelSpin);
+        }
+        if (getOmega(frontWheel) < targetWheelSpin) {
+          Body.setAngularVelocity(frontWheel, targetWheelSpin);
+        }
+        const rEff = Math.max(120, Math.hypot(frame.position.x - loopCtx.cx, frame.position.y - loopCtx.cy));
+        const orbitOmega = -Math.max(vt, minVt) / rEff;
+        const targetAng = lTheta - Math.PI * 0.5;
+        const dAng = wrapAngle(targetAng - frame.angle);
+        const fw = getOmega(frame);
+        const desiredOmega = clamp(orbitOmega + dAng * 0.14, -0.22, 0.12);
+        const dOmega = clamp((desiredOmega - fw) * 0.3, -0.025, 0.025);
+        rotateAssemblyAroundPivot(
+          bikeAssembly,
+          getAssemblyCOM(bikeAssembly),
+          dOmega,
+          bikeSpinBodies
+        );
+      } else if (isUpperHalf && (input.brake || vt < minVt)) {
+        state.loopFallCrash = true;
+      }
+    }
+
     // High-Speed rider rolling efficiency (XC Kevin & Endurbro carry more downhill coast speed)
     if (
+      !loopCtx &&
       phys.coastAssist > 0 &&
       anyGrounded &&
       slopeAngle > 0.06 &&
-      speedX > 1.5 &&
+      speedForward > 1.5 &&
       !input.brake &&
       !((input.pitchForward || (input.tiltPitch || 0) > 0.35) && frontGrounded)
     ) {
       const maxCoast = 16.5 * (phys.pedalMaxSpeedX / 11.2);
-      if (speedX < maxCoast) {
-        const taper = 1 - clamp(speedX / maxCoast, 0, 1);
+      if (speedForward < maxCoast) {
+        const taper = 1 - clamp(speedForward / maxCoast, 0, 1);
         const fCoast = phys.coastAssist * Math.sin(slopeAngle) * taper;
         Body.applyForce(frame, frame.position, {
           x: Math.cos(slopeAngle) * fCoast,
@@ -1162,17 +1240,21 @@ export function createBike(world, spawnX, rawSpawnY, character = CHARACTERS[0], 
         const ny = tx;
         const fv = getVel(frame);
         const vtFrame = fv.x * tx + fv.y * ty;
-        if (vtFrame > 1.4) {
+        const isExtremeSlope = slopeAngle > 0.92;
+        if (vtFrame > 1.4 || isExtremeSlope) {
           for (let i = 0; i < bikeAssembly.length; i++) {
             const b = bikeAssembly[i];
             const bv = getVel(b);
             const vt = bv.x * tx + bv.y * ty;
             const vn = bv.x * nx + bv.y * ny;
-            const decel = Math.max(vt * 0.0175, 0.056);
+            const decel = isExtremeSlope
+              ? Math.max(vt * 0.025, 0.078)
+              : Math.max(vt * 0.0175, 0.056);
             const newVt = vt > 1.2 ? Math.max(1.2, vt - decel) : vt;
+            const newVn = isExtremeSlope ? Math.max(vn, 0.14) : vn;
             Body.setVelocity(b, {
-              x: newVt * tx + vn * nx,
-              y: newVt * ty + vn * ny,
+              x: newVt * tx + newVn * nx,
+              y: newVt * ty + newVn * ny,
             });
           }
           if (vtFrame > 3.2 && (state.rearSurface === "dirt" || state.frontSurface === "dirt")) {
@@ -1187,10 +1269,12 @@ export function createBike(world, spawnX, rawSpawnY, character = CHARACTERS[0], 
     const pitchVal = keyPitch !== 0 ? keyPitch : clamp(input.tiltPitch || 0, -1, 1);
     state.leanAmount += (pitchVal - state.leanAmount) * 0.14;
 
-    if (airborne) {
-      applyAirPitch(pitchVal);
-    } else {
-      applyGroundPitch(input, pitchVal, slopeAngle, rearGrounded, frontGrounded);
+    if (!loopGuiding) {
+      if (airborne) {
+        applyAirPitch(pitchVal);
+      } else {
+        applyGroundPitch(input, pitchVal, slopeAngle, rearGrounded, frontGrounded);
+      }
     }
 
     // 5. Instant Buffered + Coyote-Time Bunny Hop (Spacebar) with +25% Lip Boost
@@ -1387,9 +1471,20 @@ export function createBike(world, spawnX, rawSpawnY, character = CHARACTERS[0], 
 
     // 7. Check upside-down crash condition while colliding with terrain
     if (state.graceTimer <= 0) {
-      const normAngle = Math.abs(wrapAngle(frame.angle));
-      if (state.frameGrounded && normAngle > 1.98) {
-        triggerRagdoll("Over-cooked the landing!");
+      if (loopCtx && !state.loopFallCrash) {
+        const relLoopAngle = Math.abs(wrapAngle(frame.angle - slopeAngle));
+        if (state.frameGrounded && relLoopAngle > 1.98) {
+          triggerRagdoll("Over-cooked the landing!");
+        }
+      } else {
+        const normAngle = Math.abs(wrapAngle(frame.angle));
+        if (state.frameGrounded && normAngle > 1.98) {
+          triggerRagdoll(
+            state.loopFallCrash
+              ? "Not enough speed for the Loop-de-Loop!"
+              : "Over-cooked the landing!"
+          );
+        }
       }
     }
 
@@ -1430,11 +1525,15 @@ export function createBike(world, spawnX, rawSpawnY, character = CHARACTERS[0], 
         }
         if (isStart) {
           const wv = getVel(wheelBody);
-          const imp = Math.abs(wv.y) * 0.5;
-          if (imp > state.lastLandingImpact) state.lastLandingImpact = imp;
           const vn = Math.abs(wv.x * normal.x + wv.y * normal.y);
-          if (!state.crashed && state.graceTimer <= 0 && hardImpactCrashSpeed > 0 && vn > hardImpactCrashSpeed) {
-            triggerRagdoll("Overshot the steep chute! Brake before the drop-in!");
+          // Only register a landing bump on true perpendicular impacts after real airtime or big drops
+          if ((state.airTime >= 0.34 || vn >= 8.2) && vn > state.lastLandingImpact) {
+            state.lastLandingImpact = vn;
+          }
+          if (!state.crashed && state.graceTimer <= 0 && state.loopFallCrash && Math.abs(wv.y) > 4.2) {
+            triggerRagdoll("Not enough speed for the Loop-de-Loop!");
+          } else if (!state.crashed && state.graceTimer <= 0 && hardImpactCrashSpeed > 0 && vn > hardImpactCrashSpeed) {
+            triggerRagdoll(hardImpactCrashReason);
           }
         }
       } else if (partLabel === "bike-frame") {
@@ -1445,7 +1544,9 @@ export function createBike(world, spawnX, rawSpawnY, character = CHARACTERS[0], 
         (partLabel === "rider-head" || partLabel === "rider-torso")
       ) {
         triggerRagdoll(
-          partLabel === "rider-head"
+          state.loopFallCrash
+            ? "Not enough speed for the Loop-de-Loop!"
+            : partLabel === "rider-head"
             ? "Helmet met Pisgah granite!"
             : "Over the bars into the ferns!"
         );
@@ -1478,6 +1579,21 @@ export function createBike(world, spawnX, rawSpawnY, character = CHARACTERS[0], 
     }
   }
 
+  function applyLaunchBoost(targetVx, targetVy) {
+    const fv = getVel(frame);
+    const dvx = Math.max(0, targetVx - fv.x);
+    const dvy = Math.min(0, targetVy - fv.y);
+    const allBodies = [...bikeAssembly, riderTorso, riderHead];
+    for (let i = 0; i < allBodies.length; i++) {
+      const b = allBodies[i];
+      const bv = getVel(b);
+      Body.setVelocity(b, { x: bv.x + dvx, y: bv.y + dvy });
+    }
+    const minWheelOmega = targetVx / dims.wheelRadius;
+    Body.setAngularVelocity(rearWheel, Math.max(getOmega(rearWheel), minWheelOmega));
+    Body.setAngularVelocity(frontWheel, Math.max(getOmega(frontWheel), minWheelOmega));
+  }
+
   function syncPoseForRender() {
     if (!state.crashed) {
       updateRiderRig(0);
@@ -1498,6 +1614,7 @@ export function createBike(world, spawnX, rawSpawnY, character = CHARACTERS[0], 
     handleCollisionStart: (a, b, c) => handleCollision(a, b, c, true),
     getSpeed,
     applyBermCatch,
+    applyLaunchBoost,
     computeRidingPose,
     syncPoseForRender,
   };

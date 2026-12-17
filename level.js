@@ -220,7 +220,8 @@ export const SECTIONS = [
 function buildBasmatiPeakRidgeConfig() {
   return {
     id: "basmati-peak-ridge",
-    name: "Jasmine Peak Ridge",
+    name: "Jasmine Pinnacle Ridge",
+    difficulty: "blue",
     kicker: "LEVEL 1 COMPLETE · PISGAH NATIONAL FOREST",
     parTime: 32,
     seed: 82842,
@@ -484,6 +485,7 @@ function buildBlueslickConfig() {
   return {
     id: "blueslick",
     name: "Blueslick",
+    difficulty: "blue",
     kicker: "STAGE 2 COMPLETE · BENT CREEK FLOW",
     parTime: 36,
     seed: 28828,
@@ -705,6 +707,7 @@ function buildSoamerLimpsonConfig() {
   return {
     id: "soamer-limpson",
     name: "Soamer Limpson",
+    difficulty: "black",
     kicker: "STAGE 3 COMPLETE · BENT CREEK STEEPS",
     parTime: 26,
     seed: 70482,
@@ -791,6 +794,622 @@ function buildSoamerLimpsonConfig() {
 }
 
 // ============================================================================
+// STAGE 4: FRONTDOOR (Black Diamond Tech · Leafy Chute, Drops, Steep Roll & Gap)
+// ============================================================================
+const FRONTDOOR_LEAF_ZONES = [{ startX: 380, endX: 1420 }];
+
+const FRONTDOOR_ROCK_ZONES = [
+  { startX: 4880, endX: 5520, kind: "roll", mossy: true }, // Feature 4: Shorter Mossy Steep Rock Roll
+  { startX: 5790, endX: 6050, kind: "drop" },              // Feature 5: Diving-Board Big Rock Drop bedrock
+  { startX: 6900, endX: 8340, kind: "garden" },            // Feature 6: Technical Rock Garden
+];
+
+function sampleFrontdoorY(x) {
+  if (x <= 280) return 240;
+
+  // 1. Steep Leafy Chute & Swooping Catch Berm (280 .. 2250)
+  if (x <= 460) {
+    const t = (x - 280) / (460 - 280);
+    return bendCurve(t, 240, 180, 0.0, 1.12); // -> 340.8
+  }
+  if (x <= 1360) {
+    const t = (x - 460) / (1360 - 460);
+    return 340.8 + (x - 460) * 1.12 + Math.sin(t * Math.PI * 3) * 4 * Math.sin(t * Math.PI); // -> 1348.8
+  }
+  if (x <= 1760) {
+    const t = (x - 1360) / (1760 - 1360);
+    return bendCurve(t, 1348.8, 400, 1.12, -0.06); // Swooping 400px catch berm -> 1560.8
+  }
+  if (x <= 1920) {
+    const t = (x - 1760) / (1920 - 1760);
+    return bendCurve(t, 1560.8, 160, -0.06, 0.14); // -> 1567.2
+  }
+  if (x <= 2250) {
+    return 1567.2 + (x - 1920) * 0.14; // Approach -> 1613.4
+  }
+
+  // 2. Boulder Rock Drop (2250 .. 3180)
+  if (x <= 2320) {
+    const t = (x - 2250) / (2320 - 2250);
+    return bendCurve(t, 1613.4, 70, 0.14, 0.04); // -> 1619.7
+  }
+  if (x <= 2450) {
+    return 1619.7 + (x - 2320) * 0.04; // Boulder drop takeoff -> 1624.9
+  }
+  if (x <= 2520) {
+    const t = (x - 2450) / (2520 - 2450);
+    return lerp(1624.9, 1795, smoothstep(t)); // 170px boulder cliff drop
+  }
+  if (x <= 2880) {
+    return 1795 + (x - 2520) * 0.56; // Sloped landing -> 1996.6
+  }
+  if (x <= 3040) {
+    const t = (x - 2880) / (3040 - 2880);
+    return bendCurve(t, 1996.6, 160, 0.56, 0.12); // -> 2051.0
+  }
+  if (x <= 3180) {
+    return 2051.0 + (x - 3040) * 0.12; // -> 2067.8
+  }
+
+  // 3. Main Dirt Trail Underneath Elevated Ride-Up Granite Slab (3180 .. 4460)
+  if (x <= 3320) {
+    const t = (x - 3180) / (3320 - 3180);
+    return bendCurve(t, 2067.8, 140, 0.12, 0.44); // -> 2107.0
+  }
+  if (x <= 4180) {
+    return 2107.0 + (x - 3320) * 0.44; // Continuous dirt trail under & past elevated slab -> 2485.4
+  }
+  if (x <= 4460) {
+    const t = (x - 4180) / (4460 - 4180);
+    return bendCurve(t, 2485.4, 280, 0.44, 0.03); // -> 2551.2
+  }
+
+  // 4. Shorter Moss-Covered Near-Vertical Rock Roll (Brake-Check Feature, 4460 .. 5820)
+  if (x <= 4960) {
+    return 2551.2 + (x - 4460) * 0.03; // Readable braking deck -> 2566.2
+  }
+  if (x <= 5100) {
+    const t = (x - 4960) / (5100 - 4960);
+    return bendCurve(t, 2566.2, 140, 0.03, 2.30); // Smooth rounded lip into ~66.5 deg -> 2729.3
+  }
+  if (x <= 5220) {
+    return 2729.3 + (x - 5100) * 2.30; // Compact near-vertical mossy rock roll face -> 3005.3
+  }
+  if (x <= 5480) {
+    const t = (x - 5220) / (5480 - 5220);
+    return bendCurve(t, 3005.3, 260, 2.30, 0.08); // Smooth concave runout -> 3314.7
+  }
+  if (x <= 5820) {
+    return 3314.7 + (x - 5480) * 0.08; // Approach to big drop -> 3341.9
+  }
+
+  // 5. Big "Diving Board" Rock Drop (5820 .. 6920) — cliff drops away beneath overhanging granite slab
+  if (x <= 5920) {
+    const t = (x - 5820) / (5920 - 5820);
+    return bendCurve(t, 3341.9, 100, 0.08, 0.02); // Anchored shelf -> 3346.9
+  }
+  if (x <= 6040) {
+    const t = (x - 5920) / (6040 - 5920);
+    return lerp(3346.9, 3592.1, smoothstep(t)); // Recessed cliff drops away underneath diving-board overhang
+  }
+  if (x <= 6600) {
+    return 3592.1 + (x - 6040) * 0.66; // Steep forgiving landing ramp -> 3961.7
+  }
+  if (x <= 6920) {
+    const t = (x - 6600) / (6920 - 6600);
+    return bendCurve(t, 3961.7, 320, 0.66, 0.22); // -> 4102.5
+  }
+
+  // 6. Chunky Technical Rock Garden (6920 .. 8320)
+  if (x <= 8320) {
+    const t = (x - 6920) / (8320 - 6920);
+    const env = Math.sin(t * Math.PI);
+    return (
+      4102.5 +
+      (x - 6920) * 0.22 +
+      env *
+        (Math.sin(t * Math.PI * 10) * 14 +
+          Math.sin(t * Math.PI * 19 + 0.7) * 7.5 +
+          Math.cos(t * Math.PI * 6) * 8)
+    ); // -> 4410.5
+  }
+
+  // 7. Gap Jump & Finish Runout (8320 .. 10920)
+  if (x <= 8560) {
+    const t = (x - 8320) / (8560 - 8320);
+    return bendCurve(t, 4410.5, 240, 0.22, 0.38); // -> 4482.5
+  }
+  if (x <= 8820) {
+    return 4482.5 + (x - 8560) * 0.38; // Gap run-in -> 4581.3
+  }
+  if (x <= 9040) {
+    const t = (x - 8820) / (9040 - 8820);
+    return bendCurve(t, 4581.3, 220, 0.38, -0.34); // Clean concave takeoff lip -> 4585.7
+  }
+  if (x <= 9140) {
+    const t = (x - 9040) / (9140 - 9040);
+    return lerp(4585.7, 4953.0, smoothstep(t)); // Open ravine drop
+  }
+  if (x <= 9340) {
+    const t = (x - 9140) / (9340 - 9140);
+    return 4953.0 + Math.sin(t * Math.PI) * 22; // Rocky ravine floor
+  }
+  if (x <= 9440) {
+    const t = (x - 9340) / (9440 - 9340);
+    return lerp(4953.0, 4703.0, smoothstep(t)); // Landing knuckle
+  }
+  if (x <= 9900) {
+    return 4703.0 + (x - 9440) * 0.48; // Well-angled landing ramp -> 4923.8
+  }
+  if (x <= 10140) {
+    const t = (x - 9900) / (10140 - 9900);
+    return bendCurve(t, 4923.8, 240, 0.48, 0.04); // -> 4986.2
+  }
+  if (x <= 10580) {
+    return 4986.2 + (x - 10140) * 0.04; // Finish runout (Finish at x=10380) -> 5003.8
+  }
+  const t = Math.min(1, (x - 10580) / (10920 - 10580));
+  return lerp(5003.8, 4815.0, smoothstep(t));
+}
+
+const FRONTDOOR_SECTIONS = [
+  { id: 1, name: "1. Leafy Chute & Catch Berm", startX: 0, endX: 2100 },
+  { id: 2, name: "2. Boulder Drop", startX: 2100, endX: 3060 },
+  { id: 3, name: "3. Elevated Granite Slab", startX: 3060, endX: 4380 },
+  { id: 4, name: "4. Mossy Steep Rock Roll", startX: 4380, endX: 5700 },
+  { id: 5, name: "5. Big Rock Drop", startX: 5700, endX: 6800 },
+  { id: 6, name: "6. Technical Rock Garden", startX: 6800, endX: 8520 },
+  { id: 7, name: "7. Ravine Gap & Finish", startX: 8520, endX: 10920 },
+];
+
+function buildFrontdoorConfig() {
+  return {
+    id: "frontdoor",
+    name: "Frontdoor",
+    difficulty: "double-black",
+    kicker: "STAGE 4 COMPLETE · BLACK DIAMOND TECH",
+    parTime: 30,
+    seed: 91307,
+    minX: -960,
+    maxX: 10920,
+    stepX: 16,
+    hardImpactCrashSpeed: 0,
+    hardImpactCrashReason: "",
+    stormCountdownSec: 4.5,
+    stormSpeed: 295,
+    startGateX: 245,
+    finishX: 10380,
+    creekRange: null,
+    sections: FRONTDOOR_SECTIONS,
+    jumpZones: [
+      {
+        id: "frontdoor-gap",
+        kind: "gap",
+        startX: 8820,
+        lipX: 9040,
+        deckEndX: 9440,
+        landEndX: 9900,
+      },
+    ],
+    catchBerms: [],
+    leafZones: FRONTDOOR_LEAF_ZONES,
+    rockZones: FRONTDOOR_ROCK_ZONES,
+    lipZones: [
+      [2290, 2475],
+      [3790, 4000],
+      [5920, 6155],
+      [8830, 9080],
+    ],
+    signposts: [
+      { x: 2150, label: "DROP!" },
+      { x: 3090, label: "SLAB!" },
+      { x: 4680, label: "SLOW!", sublabel: "STEEP ROLL", style: "steep-roll" },
+      { x: 5720, label: "BIG DROP!" },
+      { x: 6820, label: "ROCKS!" },
+      { x: 8700, label: "GAP!" },
+    ],
+    theme: {
+      dirtWash: "rgba(116, 76, 52, 0.25)",
+      mossWash: "rgba(58, 90, 64, 0.16)",
+      rockJaggedness: 0.3,
+    },
+    sampleTerrainY: sampleFrontdoorY,
+    populateFeatures({ addGraniteSlab, addBoulder, rand, sampleY }) {
+      // Feature 2: Boulder Rock Drop — stacked boulders forming takeoff lip & cliff face
+      addBoulder(2315, sampleY(2315) + 22, 24, true);
+      addBoulder(2368, sampleY(2368) + 25, 27, true);
+      addBoulder(2422, sampleY(2422) + 28, 30, true);
+      addBoulder(2410, 1712, 30, true);
+      addBoulder(2446, 1682, 34, true);
+      addBoulder(2466, 1736, 36, true);
+      addBoulder(2492, 1782, 22, true);
+
+      // Feature 3: Elevated Granite Slab — ride-up entry ramp + elevated slab dropping back onto the dirt trail
+      addGraniteSlab(3335, 2066, 230, 44, -0.10);
+      addGraniteSlab(3705, 2150, 580, 52, 0.34);
+      addBoulder(3440, sampleY(3440) - 24, 34, true);
+      addBoulder(3650, sampleY(3650) - 34, 42, true);
+      addBoulder(3860, sampleY(3860) - 42, 48, true);
+
+      // Feature 5: Big "Diving Board" Rock Drop — cantilevered granite slab jutting ~190px out over the landing
+      addGraniteSlab(5972, 3344, 325, 36, 0.015);
+      addBoulder(5916, 3398, 28, true);
+      addBoulder(5952, 3442, 32, true);
+      addBoulder(5995, 3538, 26, true);
+
+      // Feature 6: Technical Rock Garden — embedded low-protrusion boulders so suspension works without dead-stopping
+      for (let rx = 7000; rx <= 8240; rx += 125 + rand() * 45) {
+        const slope = Math.atan2(sampleY(rx + 12) - sampleY(rx - 12), 24);
+        const r = 16 + rand() * 7;
+        const protrude = 4.5 + rand() * 3.0;
+        const offset = r - protrude;
+        const cx = rx - Math.sin(slope) * offset;
+        const cy = sampleY(rx) + Math.cos(slope) * offset;
+        addBoulder(cx, cy, r, true);
+      }
+
+      // Feature 7: Gap ravine jagged floor boulders
+      for (let cx = 9130; cx <= 9350; cx += 42) {
+        const r = 13 + rand() * 8;
+        addBoulder(cx, sampleY(cx) + r * 0.4, r, true);
+      }
+    },
+    skipTrailPropAt(px) {
+      if (px > 1480 && px < 1920) return true;
+      if (px > 2270 && px < 2540) return true;
+      if (px > 3190 && px < 4020) return true;
+      if (px > 9000 && px < 9470) return true;
+      for (const rz of FRONTDOOR_ROCK_ZONES) {
+        if (px > rz.startX - 30 && px < rz.endX + 30) return true;
+      }
+      return false;
+    },
+  };
+}
+
+// ============================================================================
+// STAGE 5: BROWN BORDER COLLIE RAMPAGE (Southern Utah Red-Rock Freeride)
+// ============================================================================
+const RAMPAGE_TABLETOPS = [
+  {
+    id: "rampage-table-1",
+    kind: "tabletop",
+    startX: 8000,
+    lipX: 8220,
+    deckEndX: 8520,
+    landEndX: 8960,
+    startY: 3585.0,
+    lipLift: 66,
+    deckDrop: 18,
+    landY: 3795.0,
+  },
+  {
+    id: "rampage-table-2",
+    kind: "tabletop",
+    startX: 9160,
+    lipX: 9380,
+    deckEndX: 9700,
+    landEndX: 10160,
+    startY: 3835.0,
+    lipLift: 72,
+    deckDrop: 18,
+    landY: 4055.0,
+  },
+  {
+    id: "rampage-table-3",
+    kind: "tabletop",
+    startX: 10360,
+    lipX: 10580,
+    deckEndX: 10920,
+    landEndX: 11400,
+    startY: 4095.0,
+    lipLift: 76,
+    deckDrop: 18,
+    landY: 4325.0,
+  },
+];
+
+const RAMPAGE_VOID_ZONES = [
+  { id: "canyon-1", startX: 2040, endX: 2420, deathY: 1620 },      // Feature 2: Huge Chute Gap (380px void)
+  { id: "canyon-2", startX: 6200, endX: 6660, deathY: 3420 },      // Feature 4: Massive Wooden Canyon Gap (460px void)
+  { id: "canyon-3", startX: 15140, endX: 15640, deathY: 5800 },    // Feature 7: Wooden Mega Boot Gap (500px void)
+  { id: "canyon-booter", startX: 18000, endX: 20700, deathY: 7820 }, // Feature 8: Canyon Booter (2700px void — 5.4x biggest gap)
+];
+
+const RAMPAGE_BOOTERS = [
+  {
+    id: "canyon-booter",
+    triggerStartX: 17910,
+    triggerEndX: 18035,
+    minSpeedX: 6.5, // ~390 px/s required (no braking) to clear the 2700px chasm
+    targetVx: 23.6, // ~1416 px/s launch horizontal speed
+    targetVy: -12.2, // ~-732 px/s launch vertical speed (~27 deg, matching -0.46 lip)
+    popupLabel: "CANYON BOOTER!",
+  },
+];
+
+const RAMPAGE_WOOD_STRUCTURES = [
+  { kind: "start-drop", x0: 240, x1: 860, deckThickness: 18, postDepth: 190 },
+  { kind: "step-down", x0: 3760, x1: 4160, deckY0: 1796, tilt: 0.015, deckThickness: 28, anchorX: 3945, postDepth: 280 },
+  { kind: "kicker", x0: 5860, x1: 6200, deckThickness: 18, postDepth: 230 },
+  { kind: "kicker", x0: 14760, x1: 15140, deckThickness: 20, postDepth: 260 },
+  { kind: "kicker", x0: 17560, x1: 18000, deckThickness: 24, postDepth: 340 },
+];
+
+const RAMPAGE_LOOPS = [
+  {
+    id: "rampage-loop-1",
+    cx: 12700,
+    cy: 4679.0 - 245, // 4434.0 (tangent to flat base deck at y = 4679.0)
+    r: 245,
+    deckY: 4679.0,
+    minHoldVt: 3.0, // ~180 px/s tangential speed required to stay glued to upper loop
+  },
+];
+
+function sampleRampageY(x) {
+  if (x <= 280) return 240;
+
+  // 1. Wooden Start Drop-In & Steep Red-Rock Chute (280 .. 1760)
+  if (x <= 520) {
+    const t = (x - 280) / (520 - 280);
+    return bendCurve(t, 240, 240, 0.0, 0.76); // -> 331.2
+  }
+  if (x <= 840) {
+    return 331.2 + (x - 520) * 0.76; // Wooden drop-in ramp -> 574.4
+  }
+  if (x <= 1100) {
+    const t = (x - 840) / (1100 - 840);
+    return bendCurve(t, 574.4, 260, 0.76, 0.52); // -> 740.8
+  }
+  if (x <= 1760) {
+    return 740.8 + (x - 1100) * 0.52; // Fast sandstone chute -> 1084.0
+  }
+
+  // 2. Huge Chute Gap across Lethal Canyon Void #1 (1760 .. 3460)
+  if (x <= 2040) {
+    const t = (x - 1760) / (2040 - 1760);
+    return bendCurve(t, 1084.0, 280, 0.52, -0.24); // Sandstone takeoff lip -> 1123.2
+  }
+  if (x < 2420) {
+    return 2100; // Open Canyon Void #1 (no Matter.js terrain segments generated)
+  }
+  if (x <= 3160) {
+    return 1295.0 + (x - 2420) * 0.54; // Long steep landing slope -> 1694.6
+  }
+  if (x <= 3460) {
+    const t = (x - 3160) / (3460 - 3160);
+    return bendCurve(t, 1694.6, 300, 0.54, 0.04); // -> 1781.6
+  }
+
+  // 3. Wooden Cliff-Edge Step-Down (3460 .. 5240)
+  if (x <= 3940) {
+    return 1781.6 + (x - 3460) * 0.04; // Mesa ledge anchoring wooden platform (3760..4160) -> 1800.8
+  }
+  if (x <= 4080) {
+    const t = (x - 3940) / (4080 - 3940);
+    return lerp(1800.8, 2135.0, smoothstep(t)); // Recessed cliff wall beneath wooden step-down
+  }
+  if (x <= 4900) {
+    return 2135.0 + (x - 4080) * 0.54; // Sloped step-down landing -> 2577.8
+  }
+  if (x <= 5240) {
+    const t = (x - 4900) / (5240 - 4900);
+    return bendCurve(t, 2577.8, 340, 0.54, 0.26); // -> 2713.8
+  }
+
+  // 4. Massive Wooden Canyon Gap across Lethal Canyon Void #2 (5240 .. 7640)
+  if (x <= 5860) {
+    return 2713.8 + (x - 5240) * 0.26; // Fast canyon approach -> 2875.0
+  }
+  if (x <= 6200) {
+    const t = (x - 5860) / (6200 - 5860);
+    return bendCurve(t, 2875.0, 340, 0.26, -0.38); // Large wooden kicker -> 2854.6
+  }
+  if (x < 6660) {
+    return 3900; // Open Canyon Void #2
+  }
+  if (x <= 7380) {
+    return 3045.0 + (x - 6660) * 0.52; // Forgiving steep far-side landing -> 3419.4
+  }
+  if (x <= 7640) {
+    const t = (x - 7380) / (7640 - 7380);
+    return bendCurve(t, 3419.4, 260, 0.52, 0.20); // -> 3513.0
+  }
+
+  // 5. Sandstone Ridgeline Rollers & 3 Tabletop Jumps (7640 .. 11640)
+  if (x <= 8000) {
+    const t = (x - 7640) / (8000 - 7640);
+    const env = Math.sin(t * Math.PI);
+    return (
+      3513.0 +
+      (x - 7640) * 0.20 +
+      env * Math.sin(t * Math.PI * 2) * 14
+    ); // -> 3585.0
+  }
+  if (x <= 8960) return evalFlowJumpY(x, RAMPAGE_TABLETOPS[0]); // 3585.0 -> 3795.0
+  if (x <= 9160) {
+    const t = (x - 8960) / (9160 - 8960);
+    return lerp(3795.0, 3835.0, t) + Math.sin(t * Math.PI) * 8; // -> 3835.0
+  }
+  if (x <= 10160) return evalFlowJumpY(x, RAMPAGE_TABLETOPS[1]); // 3835.0 -> 4055.0
+  if (x <= 10360) {
+    const t = (x - 10160) / (10360 - 10160);
+    return lerp(4055.0, 4095.0, t) + Math.sin(t * Math.PI) * 8; // -> 4095.0
+  }
+  if (x <= 11400) return evalFlowJumpY(x, RAMPAGE_TABLETOPS[2]); // 4095.0 -> 4325.0
+  if (x <= 11640) {
+    return 4325.0 + (x - 11400) * 0.20; // -> 4373.0
+  }
+
+  // 6. Speed Chute & Wooden Loop-de-Loop (11640 .. 13840)
+  if (x <= 11840) {
+    const t = (x - 11640) / (11840 - 11640);
+    return bendCurve(t, 4373.0, 200, 0.20, 0.52); // -> 4445.0
+  }
+  if (x <= 12190) {
+    return 4445.0 + (x - 11840) * 0.52; // Steep loop speed-builder chute -> 4627.0
+  }
+  if (x <= 12390) {
+    const t = (x - 12190) / (12390 - 12190);
+    return bendCurve(t, 4627.0, 200, 0.52, 0.0); // Smooth level-out into loop deck -> 4679.0
+  }
+  if (x <= 13020) {
+    return 4679.0; // Flat wooden loop base deck (cx=12700)
+  }
+  if (x <= 13320) {
+    const t = (x - 13020) / (13320 - 13020);
+    return bendCurve(t, 4679.0, 300, 0.0, 0.20); // Smooth loop exit drop -> 4709.0
+  }
+  if (x <= 13840) {
+    return 4709.0 + (x - 13320) * 0.20; // -> 4813.0
+  }
+
+  // 7. Wooden Mega Boot across Lethal Canyon Void #3 (13840 .. 16800)
+  if (x <= 14140) {
+    const t = (x - 13840) / (14140 - 13840);
+    return bendCurve(t, 4813.0, 300, 0.20, 0.44); // -> 4909.0
+  }
+  if (x <= 14760) {
+    return 4909.0 + (x - 14140) * 0.44; // Mega boot speed build -> 5181.8
+  }
+  if (x <= 15140) {
+    const t = (x - 14760) / (15140 - 14760);
+    return bendCurve(t, 5181.8, 380, 0.44, -0.40); // Wooden mega boot -> 5189.4
+  }
+  if (x < 15640) {
+    return 6220; // Open Canyon Void #3 (500px)
+  }
+  if (x <= 16480) {
+    return 5415.0 + (x - 15640) * 0.50; // Wide sweeping landing -> 5835.0
+  }
+  if (x <= 16800) {
+    const t = (x - 16480) / (16800 - 16480);
+    return bendCurve(t, 5835.0, 320, 0.50, 0.24); // -> 5953.4
+  }
+
+  // 8. Finale — Canyon Booter Super-Long Gap (2,700px Open Void) & Sweeping Finish Runout (16800 .. 23600)
+  if (x <= 17040) {
+    const t = (x - 16800) / (17040 - 16800);
+    return bendCurve(t, 5953.4, 240, 0.24, 0.62); // -> 6056.6
+  }
+  if (x <= 17560) {
+    return 6056.6 + (x - 17040) * 0.62; // Steep high-speed sandstone chute -> 6379.0
+  }
+  if (x <= 18000) {
+    const t = (x - 17560) / (18000 - 17560);
+    return bendCurve(t, 6379.0, 440, 0.62, -0.46); // Massive wooden Canyon Booter ramp -> 6414.2
+  }
+  if (x < 20700) {
+    return 8500; // Open Canyon Void #4 (2,700px wide — 5.4x biggest gap)
+  }
+  if (x <= 22100) {
+    return 7420.0 + (x - 20700) * 0.56; // Steep forgiving far-side landing -> 8204.0
+  }
+  if (x <= 22540) {
+    const t = (x - 22100) / (22540 - 22100);
+    return bendCurve(t, 8204.0, 440, 0.56, 0.04); // -> 8336.0
+  }
+  if (x <= 23240) {
+    return 8336.0 + (x - 22540) * 0.04; // Finish runout (Finish Banner at x=22920) -> 8364.0
+  }
+  const t = Math.min(1, (x - 23240) / (23600 - 23240));
+  return lerp(8364.0, 8140.0, smoothstep(t));
+}
+
+const RAMPAGE_SECTIONS = [
+  { id: 1, name: "1. Wooden Start Drop-In", startX: 0, endX: 1650 },
+  { id: 2, name: "2. Huge Chute Canyon Gap", startX: 1650, endX: 3400 },
+  { id: 3, name: "3. Cliff-Edge Step-Down", startX: 3400, endX: 5200 },
+  { id: 4, name: "4. Massive Wooden Canyon Gap", startX: 5200, endX: 7600 },
+  { id: 5, name: "5. Sandstone Ridgeline Tabletops", startX: 7600, endX: 11640 },
+  { id: 6, name: "6. Wooden Loop-de-Loop", startX: 11640, endX: 13840 },
+  { id: 7, name: "7. Mega Boot & Canyon Booter", startX: 13840, endX: 23600 },
+];
+
+function buildRampageConfig() {
+  return {
+    id: "rampage",
+    name: "Brown Border Collie Rampage",
+    difficulty: "double-black",
+    kicker: "RAMPAGE COMPLETE · SOUTHERN UTAH",
+    parTime: 46,
+    seed: 44199,
+    minX: -960,
+    maxX: 23600,
+    stepX: 20, // Divides all void boundaries (2040, 2420, 6200, 6660, 15140, 15640, 18000, 20700) cleanly
+    hardImpactCrashSpeed: 0,
+    hardImpactCrashReason: "",
+    stormCountdownSec: 3.5,
+    stormSpeed: 380,
+    startGateX: 245,
+    finishX: 22920,
+    creekRange: null,
+    sections: RAMPAGE_SECTIONS,
+    jumpZones: [
+      { id: "rampage-gap-1", kind: "gap", startX: 1760, lipX: 2040, deckEndX: 2420, landEndX: 3160 },
+      { id: "rampage-gap-2", kind: "gap", startX: 5860, lipX: 6200, deckEndX: 6660, landEndX: 7380 },
+      ...RAMPAGE_TABLETOPS,
+      { id: "rampage-gap-3", kind: "gap", startX: 14760, lipX: 15140, deckEndX: 15640, landEndX: 16480 },
+      { id: "rampage-booter", kind: "gap", startX: 17560, lipX: 18000, deckEndX: 20700, landEndX: 22100 },
+    ],
+    voidZones: RAMPAGE_VOID_ZONES,
+    booterZones: RAMPAGE_BOOTERS,
+    woodStructures: RAMPAGE_WOOD_STRUCTURES,
+    loops: RAMPAGE_LOOPS,
+    catchBerms: [],
+    leafZones: [],
+    rockZones: [],
+    lipZones: [
+      [1780, 2060],
+      [3920, 4175],
+      [5880, 6220],
+      ...RAMPAGE_TABLETOPS.map((j) => [j.startX + 40, j.lipX + 55]),
+      [14780, 15160],
+      [17580, 18020],
+    ],
+    signposts: [
+      { x: 1700, label: "CANYON!" },
+      { x: 3680, label: "STEP-DOWN!" },
+      { x: 5760, label: "MEGA GAP!" },
+      { x: 7820, label: "TABLETOPS" },
+      { x: 11920, label: "LOOP!", sublabel: "FULL SPEED", style: "loop" },
+      { x: 14640, label: "MEGA BOOT!" },
+      { x: 17320, label: "BOOTER!", sublabel: "FULL SEND", style: "booter" },
+    ],
+    theme: {
+      biome: "desert",
+      dirtFill: "#F2E2D0",
+      dirtWash: "rgba(192, 92, 52, 0.34)",
+      mossWash: "rgba(218, 146, 82, 0.24)",
+      dustColor: "rgba(186, 84, 48, 0.56)",
+      dirtColor: "#B85532",
+      rockJaggedness: 0.32,
+    },
+    sampleTerrainY: sampleRampageY,
+    populateFeatures({ addWoodDeck, addBoulder, sampleY }) {
+      // Feature 3: Cantilevered Wooden Cliff-Edge Step-Down jutting out from mesa shelf
+      addWoodDeck(3960, 1796, 400, 28, 0.015);
+
+      // Anchoring red-rock sandstone outcrops tucked under cliff drop shoulders (off ride line)
+      addBoulder(3955, 1890, 32, true);
+      addBoulder(3985, 1965, 38, true);
+      addBoulder(4020, 2045, 36, true);
+    },
+    skipTrailPropAt(px) {
+      if (px > 12310 && px < 13100) return true;
+      for (const vz of RAMPAGE_VOID_ZONES) {
+        if (px > vz.startX - 80 && px < vz.endX + 80) return true;
+      }
+      for (const ws of RAMPAGE_WOOD_STRUCTURES) {
+        if (px > ws.x0 - 40 && px < ws.x1 + 40) return true;
+      }
+      return false;
+    },
+  };
+}
+
+// ============================================================================
 // SHARED LEVEL BUILDER
 // ============================================================================
 export function createLevel(world, trackId = "basmati-peak-ridge") {
@@ -799,6 +1418,10 @@ export function createLevel(world, trackId = "basmati-peak-ridge") {
       ? buildBlueslickConfig()
       : trackId === "soamer-limpson"
       ? buildSoamerLimpsonConfig()
+      : trackId === "frontdoor"
+      ? buildFrontdoorConfig()
+      : trackId === "rampage"
+      ? buildRampageConfig()
       : buildBasmatiPeakRidgeConfig();
   const rand = mulberry32(cfg.seed);
   const stepX = cfg.stepX || 28;
@@ -814,13 +1437,41 @@ export function createLevel(world, trackId = "basmati-peak-ridge") {
   const bodies = [];
   const logs = [];
   const slabs = [];
+  const woodDecks = [];
   const boulders = [];
 
-  // 1. Build continuous smooth-colliding static terrain segments
+  const rockZones = cfg.rockZones || [];
+  const voidZones = cfg.voidZones || [];
+  const woodStructures = cfg.woodStructures || [];
+  const isDesert = cfg.theme?.biome === "desert";
+
+  function isStrictlyInsideVoid(x) {
+    for (let i = 0; i < voidZones.length; i++) {
+      if (x > voidZones[i].startX && x < voidZones[i].endX) return true;
+    }
+    return false;
+  }
+
+  function isWoodSegment(x) {
+    for (let i = 0; i < woodStructures.length; i++) {
+      const ws = woodStructures[i];
+      if ((ws.kind === "start-drop" || ws.kind === "kicker") && x >= ws.x0 && x <= ws.x1) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // 1. Build continuous smooth-colliding static terrain segments (skipping open canyon voids)
   const segThickness = 64;
   for (let i = 0; i < terrainPoints.length - 1; i++) {
     const p0 = terrainPoints[i];
     const p1 = terrainPoints[i + 1];
+    const midX = (p0.x + p1.x) * 0.5;
+    if (isStrictlyInsideVoid(p0.x) || isStrictlyInsideVoid(p1.x) || isStrictlyInsideVoid(midX)) {
+      continue;
+    }
+
     const dx = p1.x - p0.x;
     const dy = p1.y - p0.y;
     const len = Math.hypot(dx, dy);
@@ -828,19 +1479,111 @@ export function createLevel(world, trackId = "basmati-peak-ridge") {
 
     const nx = -dy / len;
     const ny = dx / len;
-    const cx = (p0.x + p1.x) * 0.5 + nx * (segThickness * 0.5);
+    const cx = midX + nx * (segThickness * 0.5);
     const cy = (p0.y + p1.y) * 0.5 + ny * (segThickness * 0.5);
+
+    let isRockZone = false;
+    for (let rzi = 0; rzi < rockZones.length; rzi++) {
+      if (midX >= rockZones[rzi].startX && midX <= rockZones[rzi].endX) {
+        isRockZone = true;
+        break;
+      }
+    }
+    const isWood = !isRockZone && isWoodSegment(midX);
 
     const seg = Bodies.rectangle(cx, cy, len + 2.5, segThickness, {
       isStatic: true,
       angle,
-      friction: 0.92,
+      friction: isRockZone ? 0.9 : isWood ? 0.88 : 0.92,
       restitution: 0.04,
       collisionFilter: { category: COLLISION_CAT.TERRAIN },
-      label: "terrain-dirt",
-      plugin: { surface: "dirt" },
+      label: isRockZone ? "terrain-rock" : isWood ? "terrain-wood" : "terrain-dirt",
+      plugin: { surface: isRockZone ? "rock" : isWood ? "wood" : "dirt" },
     });
     bodies.push(seg);
+  }
+
+  // Vertical sandstone cliff walls framing each open canyon void (no floor connecting gap)
+  for (let vi = 0; vi < voidZones.length; vi++) {
+    const vz = voidZones[vi];
+    const leftTop = sampleY(vz.startX) + 10;
+    const rightTop = sampleY(vz.endX) + 10;
+    const leftWallH = Math.max(480, vz.deathY - leftTop + 200);
+    const rightWallH = Math.max(480, vz.deathY - rightTop + 200);
+    bodies.push(
+      Bodies.rectangle(vz.startX - 24, leftTop + leftWallH * 0.5, 48, leftWallH, {
+        isStatic: true,
+        collisionFilter: { category: COLLISION_CAT.TERRAIN },
+        label: "canyon-wall-left",
+        plugin: { surface: "rock" },
+      }),
+      Bodies.rectangle(vz.endX + 24, rightTop + rightWallH * 0.5, 48, rightWallH, {
+        isStatic: true,
+        collisionFilter: { category: COLLISION_CAT.TERRAIN },
+        label: "canyon-wall-right",
+        plugin: { surface: "rock" },
+      })
+    );
+  }
+
+  // Build dynamic entry/exit collision rings for any Loop-de-Loop structures
+  const loops = [];
+  const loopConfigs = cfg.loops || [];
+  for (let li = 0; li < loopConfigs.length; li++) {
+    const lc = loopConfigs[li];
+    const segCount = 48;
+    const dTheta = (Math.PI * 2) / segCount;
+    const thickness = 32;
+    const chordLen = 2 * lc.r * Math.sin(dTheta * 0.5) + 3.0;
+    const entrySegs = [];
+    const exitSegs = [];
+
+    for (let k = 0; k < segCount; k++) {
+      const thetaMid = Math.PI * 0.5 - (k + 0.5) * dTheta;
+      const segAngle = thetaMid - Math.PI * 0.5;
+      const radOut = lc.r + thickness * 0.5;
+      const sx = lc.cx + Math.cos(thetaMid) * radOut;
+      const sy = lc.cy + Math.sin(thetaMid) * radOut;
+      const seg = Bodies.rectangle(sx, sy, chordLen, thickness, {
+        isStatic: true,
+        angle: segAngle,
+        friction: 0.72,
+        restitution: 0.0,
+        collisionFilter: { category: COLLISION_CAT.TERRAIN },
+        label: "terrain-wood",
+        plugin: { surface: "wood", isLoop: true },
+      });
+      bodies.push(seg);
+      if (k < segCount / 2) {
+        entrySegs.push(seg);
+      } else {
+        exitSegs.push(seg);
+      }
+    }
+
+    const loopObj = {
+      ...lc,
+      phase: "approach",
+      reachedTop: false,
+      completed: false,
+      setPhase(nextPhase) {
+        this.phase = nextPhase;
+        const entryCat =
+          nextPhase === "approach" || nextPhase === "inside" ? COLLISION_CAT.TERRAIN : 0;
+        const exitCat =
+          nextPhase === "inside" || nextPhase === "exiting" || nextPhase === "done"
+            ? COLLISION_CAT.TERRAIN
+            : 0;
+        for (let i = 0; i < entrySegs.length; i++) {
+          entrySegs[i].collisionFilter.category = entryCat;
+        }
+        for (let i = 0; i < exitSegs.length; i++) {
+          exitSegs[i].collisionFilter.category = exitCat;
+        }
+      },
+    };
+    loopObj.setPhase("approach");
+    loops.push(loopObj);
   }
 
   // Left start boundary wall so player can't reverse off-screen
@@ -897,6 +1640,29 @@ export function createLevel(world, trackId = "basmati-peak-ridge") {
     });
   }
 
+  function addWoodDeck(x, topY, width, height, tilt = 0) {
+    const deckBody = Bodies.rectangle(x, topY + height * 0.5, width, height, {
+      isStatic: true,
+      angle: tilt,
+      chamfer: { radius: 4 },
+      friction: 0.88,
+      restitution: 0.04,
+      collisionFilter: { category: COLLISION_CAT.TERRAIN },
+      label: "obstacle-wood",
+      plugin: { surface: "wood" },
+    });
+    bodies.push(deckBody);
+    woodDecks.push({
+      x,
+      y: topY + height * 0.5,
+      w: width,
+      h: height,
+      topY,
+      angle: tilt,
+      seed: rand() * 1000,
+    });
+  }
+
   function addBoulder(x, y, r, jagged = false) {
     const bBody = Bodies.circle(x, y, r, {
       isStatic: true,
@@ -912,12 +1678,13 @@ export function createLevel(world, trackId = "basmati-peak-ridge") {
       y,
       r,
       seed: rand() * 1000,
-      hasMoss: rand() > 0.45,
+      hasMoss: !isDesert && rand() > 0.45,
+      isDesert,
       jagged,
     });
   }
 
-  cfg.populateFeatures({ addLog, addGraniteSlab, addBoulder, rand, sampleY });
+  cfg.populateFeatures({ addLog, addGraniteSlab, addWoodDeck, addBoulder, rand, sampleY });
 
   // Add all static level bodies to the physics world
   Composite.add(world, bodies);
@@ -941,31 +1708,56 @@ export function createLevel(world, trackId = "basmati-peak-ridge") {
     return { layerIdx, pts };
   });
 
-  // 2. Midground trees: tall Tulip Poplars, Eastern Hemlocks, and Rhododendron thickets
+  // 2. Midground flora/landforms: Pisgah forest trees or sparse Southern Utah desert scrub & hoodoo spires
   const midgroundTrees = [];
   const treeSpanX = Math.ceil(maxX * 0.72);
-  for (let tx = -400; tx <= treeSpanX; tx += 95 + rand() * 95) {
+  const treeStepBase = isDesert ? 155 : 95;
+  for (let tx = -400; tx <= treeSpanX; tx += treeStepBase + rand() * 115) {
     const roll = rand();
-    const type = roll < 0.42 ? "hemlock" : roll < 0.78 ? "poplar" : "rhodo";
-    midgroundTrees.push({
-      x: tx,
-      type,
-      height: type === "rhodo" ? 55 + rand() * 35 : 190 + rand() * 140,
-      width: type === "rhodo" ? 65 + rand() * 55 : 44 + rand() * 34,
-      lean: (rand() - 0.5) * 0.09,
-      seed: rand() * 1000,
-      layer: rand() < 0.45 ? 0 : 1,
-    });
+    if (isDesert) {
+      const type = roll < 0.52 ? "sagebrush" : roll < 0.84 ? "yucca" : "butte-spire";
+      midgroundTrees.push({
+        x: tx,
+        type,
+        height: type === "butte-spire" ? 130 + rand() * 95 : type === "yucca" ? 44 + rand() * 28 : 34 + rand() * 24,
+        width: type === "butte-spire" ? 56 + rand() * 44 : 44 + rand() * 34,
+        lean: (rand() - 0.5) * 0.08,
+        seed: rand() * 1000,
+        layer: rand() < 0.45 ? 0 : 1,
+      });
+    } else {
+      const type = roll < 0.42 ? "hemlock" : roll < 0.78 ? "poplar" : "rhodo";
+      midgroundTrees.push({
+        x: tx,
+        type,
+        height: type === "rhodo" ? 55 + rand() * 35 : 190 + rand() * 140,
+        width: type === "rhodo" ? 65 + rand() * 55 : 44 + rand() * 34,
+        lean: (rand() - 0.5) * 0.09,
+        seed: rand() * 1000,
+        layer: rand() < 0.45 ? 0 : 1,
+      });
+    }
   }
 
-  // 3. Foreground trailside props: sketchy ferns, roots, grass tufts
+  // 3. Foreground trailside props: sketchy forest flora OR sparse desert sage/scrub/redstone
   const trailProps = [];
   const propMaxX = cfg.finishX + 420;
-  for (let px = 40; px <= propMaxX; px += 65 + rand() * 85) {
+  const propStepBase = isDesert ? 105 : 65;
+  for (let px = 40; px <= propMaxX; px += propStepBase + rand() * 95) {
     if (cfg.skipTrailPropAt(px)) continue;
     const ty = sampleY(px);
     const roll = rand();
-    const kind = roll < 0.52 ? "fern" : roll < 0.8 ? "grass" : "root";
+    const kind = isDesert
+      ? roll < 0.48
+        ? "sage"
+        : roll < 0.8
+        ? "scrub"
+        : "redstone"
+      : roll < 0.52
+      ? "fern"
+      : roll < 0.8
+      ? "grass"
+      : "root";
     trailProps.push({
       x: px,
       y: ty,
@@ -1001,15 +1793,29 @@ export function createLevel(world, trackId = "basmati-peak-ridge") {
     }
   }
 
-  // Fast terrain height lookup (includes slab tops so camera altitude is accurate)
+  // Fast terrain height lookup (includes slab tops, wood decks & deep open canyon voids)
   function getTerrainY(x) {
+    for (let i = 0; i < voidZones.length; i++) {
+      const vz = voidZones[i];
+      if (x > vz.startX && x < vz.endX) {
+        return vz.deathY + 420;
+      }
+    }
     let y = sampleY(x);
     for (let i = 0; i < slabs.length; i++) {
       const s = slabs[i];
-      const hw = s.w * 0.5;
+      const hw = s.w * 0.5 * Math.cos(s.angle || 0);
       if (x >= s.x - hw && x <= s.x + hw) {
         const slabY = s.topY + (x - s.x) * Math.tan(s.angle || 0);
         if (slabY < y) y = slabY;
+      }
+    }
+    for (let i = 0; i < woodDecks.length; i++) {
+      const d = woodDecks[i];
+      const hw = d.w * 0.5 * Math.cos(d.angle || 0);
+      if (x >= d.x - hw && x <= d.x + hw) {
+        const deckY = d.topY + (x - d.x) * Math.tan(d.angle || 0);
+        if (deckY < y) y = deckY;
       }
     }
     return y;
@@ -1049,6 +1855,7 @@ export function createLevel(world, trackId = "basmati-peak-ridge") {
   return {
     id: cfg.id,
     name: cfg.name,
+    difficulty: cfg.difficulty || "blue",
     kicker: cfg.kicker,
     parTime: cfg.parTime,
     spawn: { x: 145, y: sampleY(145) - 66 },
@@ -1059,8 +1866,17 @@ export function createLevel(world, trackId = "basmati-peak-ridge") {
     jumpZones: cfg.jumpZones || [],
     catchBerms: cfg.catchBerms || [],
     leafZones,
+    rockZones,
+    voidZones,
+    booterZones: cfg.booterZones || [],
+    woodStructures,
+    woodDecks,
+    loops,
     fallLeaves,
     hardImpactCrashSpeed: cfg.hardImpactCrashSpeed || 0,
+    hardImpactCrashReason: cfg.hardImpactCrashReason || "",
+    stormCountdownSec: cfg.stormCountdownSec,
+    stormSpeed: cfg.stormSpeed,
     signposts: cfg.signposts || [],
     theme: cfg.theme,
     terrainPoints,

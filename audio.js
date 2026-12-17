@@ -12,12 +12,142 @@ export function createAudioEngine() {
   let tireFilter = null;
   let tireGain = null;
 
+  // Continuous dry disc pad-brush + earthy knobby tire gravel scrub nodes
+  let brakeNoiseSource = null;
+  let brakeNoiseFilter = null;
+  let brakeFrictionGain = null;
+  let brakeScrubSource = null;
+  let brakeScrubFilter = null;
+  let brakeScrubGain = null;
+
   // Freehub buzz phase accumulator & cooldowns
   let clickPhase = 0;
   let whooshCooldown = 0;
   let crunchCooldown = 0;
+  const MASTER_GAIN_MAX = 0.75;
+  let volume = 1.0;
+  let lastNonZeroVolume = 1.0;
   let muted = false;
   let initialized = false;
+
+  // Main Menu theme music state (./menu-theme.mp3)
+  const MENU_MUSIC_TARGET_VOL = 0.48;
+  let menuMusic = null;
+  let menuMusicWanted = false;
+  let tabHidden = false;
+  let menuFadeRaf = 0;
+
+  function getEffectiveMasterGain() {
+    return muted ? 0 : MASTER_GAIN_MAX * volume;
+  }
+
+  function getEffectiveMusicVol() {
+    return muted ? 0 : MENU_MUSIC_TARGET_VOL * volume;
+  }
+
+  function ensureMenuMusic() {
+    if (menuMusic) return menuMusic;
+    try {
+      const audioEl = new Audio("./menu-theme.mp3");
+      audioEl.loop = true;
+      audioEl.preload = "auto";
+      audioEl.volume = 0;
+      menuMusic = audioEl;
+    } catch {
+      menuMusic = null;
+    }
+    return menuMusic;
+  }
+
+  function fadeMenuMusicTo(targetVol, durationMs, pauseOnZero = false) {
+    if (menuFadeRaf) {
+      cancelAnimationFrame(menuFadeRaf);
+      menuFadeRaf = 0;
+    }
+    if (!menuMusic) return;
+    const clampedTarget = Math.max(0, Math.min(1, targetVol));
+    if (durationMs <= 0) {
+      menuMusic.volume = clampedTarget;
+      if (pauseOnZero && clampedTarget <= 0.001) {
+        menuMusic.pause();
+      }
+      return;
+    }
+
+    const startVol = menuMusic.volume;
+    const startTime = performance.now();
+    const stepFade = (nowMs) => {
+      if (!menuMusic) {
+        menuFadeRaf = 0;
+        return;
+      }
+      const t = Math.min(1, (nowMs - startTime) / durationMs);
+      menuMusic.volume = Math.max(0, Math.min(1, startVol + (clampedTarget - startVol) * t));
+      if (t < 1) {
+        menuFadeRaf = requestAnimationFrame(stepFade);
+      } else {
+        menuFadeRaf = 0;
+        if (pauseOnZero && clampedTarget <= 0.001) {
+          menuMusic.pause();
+        }
+      }
+    };
+    menuFadeRaf = requestAnimationFrame(stepFade);
+  }
+
+  function syncMenuMusic(immediate = false) {
+    ensureMenuMusic();
+    if (!menuMusic) return;
+
+    const targetMusicVol = getEffectiveMusicVol();
+    if (menuMusicWanted && !muted && volume > 0.001 && !tabHidden) {
+      if (menuMusic.paused) {
+        menuMusic.volume = 0;
+        try {
+          const playPromise = menuMusic.play();
+          if (playPromise && typeof playPromise.then === "function") {
+            playPromise
+              .then(() => {
+                if (menuMusicWanted && !muted && volume > 0.001 && !tabHidden) {
+                  fadeMenuMusicTo(getEffectiveMusicVol(), 450, false);
+                } else if (menuMusic) {
+                  menuMusic.volume = 0;
+                  menuMusic.pause();
+                }
+              })
+              .catch(() => {});
+          } else {
+            fadeMenuMusicTo(targetMusicVol, 450, false);
+          }
+        } catch {
+          // Browser autoplay policy blocked before user gesture; retries on init()/gesture
+        }
+      } else {
+        fadeMenuMusicTo(targetMusicVol, 350, false);
+      }
+    } else if (!menuMusic.paused) {
+      if (immediate) {
+        if (menuFadeRaf) {
+          cancelAnimationFrame(menuFadeRaf);
+          menuFadeRaf = 0;
+        }
+        menuMusic.volume = 0;
+        menuMusic.pause();
+      } else {
+        fadeMenuMusicTo(0, 900, true);
+      }
+    }
+  }
+
+  function setMenuMusicActive(active) {
+    menuMusicWanted = Boolean(active);
+    syncMenuMusic(false);
+  }
+
+  function setTabHidden(hidden) {
+    tabHidden = Boolean(hidden);
+    syncMenuMusic(true);
+  }
 
   // Build 2 seconds of gritty pink-ish noise for dirt/gravel/air synthesis
   function buildNoiseBuffer(audioCtx) {
@@ -59,6 +189,7 @@ export function createAudioEngine() {
         ctx.resume().catch(() => {});
         unlockIosAudio(ctx);
       }
+      syncMenuMusic(false);
       return true;
     }
 
@@ -72,7 +203,7 @@ export function createAudioEngine() {
       }
       unlockIosAudio(ctx);
       masterGain = ctx.createGain();
-      masterGain.gain.value = muted ? 0 : 0.75;
+      masterGain.gain.value = getEffectiveMasterGain();
       masterGain.connect(ctx.destination);
 
       noiseBuffer = buildNoiseBuffer(ctx);
@@ -95,7 +226,43 @@ export function createAudioEngine() {
       tireGain.connect(masterGain);
       tireSource.start();
 
+      // Setup continuous dry disc pad-brush + earthy knobby tire gravel scrub
+      brakeNoiseSource = ctx.createBufferSource();
+      brakeNoiseSource.buffer = noiseBuffer;
+      brakeNoiseSource.loop = true;
+
+      brakeNoiseFilter = ctx.createBiquadFilter();
+      brakeNoiseFilter.type = "bandpass";
+      brakeNoiseFilter.frequency.value = 1850;
+      brakeNoiseFilter.Q.value = 1.5;
+
+      brakeFrictionGain = ctx.createGain();
+      brakeFrictionGain.gain.value = 0;
+
+      brakeNoiseSource.connect(brakeNoiseFilter);
+      brakeNoiseFilter.connect(brakeFrictionGain);
+      brakeFrictionGain.connect(masterGain);
+      brakeNoiseSource.start();
+
+      brakeScrubSource = ctx.createBufferSource();
+      brakeScrubSource.buffer = noiseBuffer;
+      brakeScrubSource.loop = true;
+
+      brakeScrubFilter = ctx.createBiquadFilter();
+      brakeScrubFilter.type = "bandpass";
+      brakeScrubFilter.frequency.value = 720;
+      brakeScrubFilter.Q.value = 1.05;
+
+      brakeScrubGain = ctx.createGain();
+      brakeScrubGain.gain.value = 0;
+
+      brakeScrubSource.connect(brakeScrubFilter);
+      brakeScrubFilter.connect(brakeScrubGain);
+      brakeScrubGain.connect(masterGain);
+      brakeScrubSource.start(0, 0.7);
+
       initialized = true;
+      syncMenuMusic(false);
       return true;
     } catch {
       return false;
@@ -104,10 +271,57 @@ export function createAudioEngine() {
 
   function setMuted(nextMuted) {
     muted = Boolean(nextMuted);
-    if (masterGain && ctx) {
-      masterGain.gain.setTargetAtTime(muted ? 0 : 0.75, ctx.currentTime, 0.02);
+    if (!muted && volume <= 0.001) {
+      volume = lastNonZeroVolume > 0.01 ? lastNonZeroVolume : 0.75;
     }
+    if (masterGain && ctx) {
+      masterGain.gain.setTargetAtTime(getEffectiveMasterGain(), ctx.currentTime, 0.02);
+    }
+    syncMenuMusic(true);
     return muted;
+  }
+
+  function setVolume(nextVol) {
+    const num = Number(nextVol);
+    if (!Number.isFinite(num)) return getVolume();
+    const v = Math.max(0, Math.min(1, num));
+    if (v <= 0.001) {
+      volume = 0;
+      muted = true;
+    } else {
+      volume = v;
+      lastNonZeroVolume = v;
+      muted = false;
+    }
+    if (masterGain && ctx) {
+      masterGain.gain.setTargetAtTime(getEffectiveMasterGain(), ctx.currentTime, 0.015);
+    }
+    ensureMenuMusic();
+    if (menuMusic) {
+      if (menuMusicWanted && !muted && !tabHidden) {
+        if (!menuMusic.paused) {
+          if (menuFadeRaf) {
+            cancelAnimationFrame(menuFadeRaf);
+            menuFadeRaf = 0;
+          }
+          menuMusic.volume = getEffectiveMusicVol();
+        } else {
+          syncMenuMusic(false);
+        }
+      } else if (!menuMusic.paused) {
+        if (menuFadeRaf) {
+          cancelAnimationFrame(menuFadeRaf);
+          menuFadeRaf = 0;
+        }
+        menuMusic.volume = 0;
+        menuMusic.pause();
+      }
+    }
+    return getVolume();
+  }
+
+  function getVolume() {
+    return muted ? 0 : volume;
   }
 
   function toggleMute() {
@@ -321,6 +535,8 @@ export function createAudioEngine() {
     if (paused || !bike) {
       clickPhase = 0;
       if (tireGain) tireGain.gain.setTargetAtTime(0, now, 0.03);
+      if (brakeFrictionGain) brakeFrictionGain.gain.setTargetAtTime(0, now, 0.025);
+      if (brakeScrubGain) brakeScrubGain.gain.setTargetAtTime(0, now, 0.025);
       return;
     }
     const st = bike.state;
@@ -370,22 +586,62 @@ export function createAudioEngine() {
       tireGain.gain.setTargetAtTime(0, now, 0.035);
     }
 
-    // 3. Hard Landing Tire Crunch Transient
-    if (st.lastLandingImpact > 2.2 && crunchCooldown <= 0) {
-      const intensity = Math.min(1, (st.lastLandingImpact - 1.8) / 5.5);
+    // 3. Big-Jump / Big-Drop Landing Crunch Transient
+    if (st.lastLandingImpact > 6.8 && crunchCooldown <= 0) {
+      const intensity = Math.min(1, (st.lastLandingImpact - 6.2) / 6.5);
       const surface = frontGrounded ? st.frontSurface : st.rearSurface;
       playTireCrunchBurst(intensity, surface);
-      crunchCooldown = 0.12;
+      crunchCooldown = 0.38;
     }
     st.lastLandingImpact = 0;
 
-    // 4. Suspension Bottom-Out / Pneumatic Compression Whoosh
+    // 4. Suspension Bottom-Out / Heavy Compression Whoosh (only on big drops/hits)
     const maxCompressVel = Math.max(st.frontCompressVel, st.rearCompressVel);
-    const deepBottomOut = st.bottomOutPulse > 0.15 || st.frontTravel > 0.86 || st.rearTravel > 0.86;
-    if ((maxCompressVel > 3.6 || deepBottomOut) && whooshCooldown <= 0 && !st.crashed) {
-      const intensity = Math.min(1, Math.max(maxCompressVel / 7.5, st.bottomOutPulse));
+    const deepBottomOut = st.bottomOutPulse > 0.45;
+    if ((maxCompressVel > 7.5 || deepBottomOut) && whooshCooldown <= 0 && !st.crashed) {
+      const intensity = Math.min(1, Math.max(maxCompressVel / 11.0, st.bottomOutPulse));
       playSuspensionWhoosh(intensity, deepBottomOut);
-      whooshCooldown = 0.15;
+      whooshCooldown = 0.42;
+    }
+
+    // 5. Dry Disc Pad-Brush & Earthy Knobby Tire Gravel Scrub (no high-pitched whine)
+    if (brakeFrictionGain && brakeScrubGain) {
+      const frontOmega = window.Matter.Body.getAngularVelocity(st.frontWheel);
+      const wheelSpin = Math.max(Math.abs(rearOmega), Math.abs(frontOmega));
+      const brakingActive =
+        !st.crashed && st.isBraking && ((anyGrounded && speedPx > 35) || wheelSpin > 0.06);
+
+      if (brakingActive) {
+        const speedNorm = Math.min(1, speedPx / 750);
+        const gritMod = Math.sin(now * 19) * 45 + Math.sin(now * 7.3) * 65;
+
+        // Subtle dry pad-on-rotor brush
+        brakeNoiseFilter.frequency.setTargetAtTime(
+          1650 + speedNorm * 520 + gritMod * 0.5,
+          now,
+          0.035
+        );
+        const frictionAmp = (anyGrounded ? 0.028 : 0.014) + speedNorm * 0.036;
+        brakeFrictionGain.gain.setTargetAtTime(frictionAmp, now, 0.028);
+
+        // Earthy knobby tire gravel scrub when grounded
+        if (anyGrounded && speedPx > 45) {
+          const surfaceBase =
+            st.rearSurface === "rock" || st.frontSurface === "rock" ? 960 : 620;
+          brakeScrubFilter.frequency.setTargetAtTime(
+            surfaceBase + speedNorm * 360 + gritMod,
+            now,
+            0.035
+          );
+          const scrubAmp = 0.055 + speedNorm * (st.isSkidding ? 0.125 : 0.075);
+          brakeScrubGain.gain.setTargetAtTime(scrubAmp, now, 0.028);
+        } else {
+          brakeScrubGain.gain.setTargetAtTime(0, now, 0.028);
+        }
+      } else {
+        brakeFrictionGain.gain.setTargetAtTime(0, now, 0.028);
+        brakeScrubGain.gain.setTargetAtTime(0, now, 0.028);
+      }
     }
   }
 
@@ -394,6 +650,11 @@ export function createAudioEngine() {
     update,
     toggleMute,
     setMuted,
+    setVolume,
+    getVolume,
+    setMenuMusicActive,
+    setTabHidden,
+    isMenuMusicPlaying: () => Boolean(menuMusic && !menuMusic.paused),
     isMuted: () => muted,
     isInitialized: () => initialized,
     playCrashSound,

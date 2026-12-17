@@ -10,9 +10,11 @@ import {
 
 const STORAGE_KEY = "pisgah_sketchbook_mtb_progress_v1";
 const LOCAL_REPLAYS_KEY = "pisgah_sketchbook_mtb_local_replays_v1";
+const LOCAL_STATS_KEY = "pisgah_sketchbook_mtb_local_stats_v1";
 const CONTROL_PRESET_KEY = "tsuga_flow_control_preset_v1";
 const LEADERBOARD_ENDPOINT = "/api/leaderboard";
 const REPLAYS_ENDPOINT = "/api/replays";
+const STATS_ENDPOINT = "/api/stats";
 
 export function loadControlPreset() {
   try {
@@ -347,17 +349,75 @@ export function getScorecardUnlockNote(progress, activeCharId) {
   return `${activeChar.name} · Total Completed Runs: ${completedRuns} · Highest Steeze: ${highestSteeze.toLocaleString()} pts`;
 }
 
+export function loadLocalStats() {
+  try {
+    const raw = window.localStorage.getItem(LOCAL_STATS_KEY);
+    if (!raw) return { runsCompleted: 0, runsCrashed: 0 };
+    const parsed = JSON.parse(raw);
+    return {
+      runsCompleted: Math.max(0, Math.floor(Number(parsed?.runsCompleted) || 0)),
+      runsCrashed: Math.max(0, Math.floor(Number(parsed?.runsCrashed) || 0)),
+    };
+  } catch {
+    return { runsCompleted: 0, runsCrashed: 0 };
+  }
+}
+
+export function saveLocalStats(stats) {
+  const clean = {
+    runsCompleted: Math.max(0, Math.floor(Number(stats?.runsCompleted) || 0)),
+    runsCrashed: Math.max(0, Math.floor(Number(stats?.runsCrashed) || 0)),
+  };
+  try {
+    window.localStorage.setItem(LOCAL_STATS_KEY, JSON.stringify(clean));
+  } catch {
+    // Ignore storage quota or private-mode restrictions gracefully
+  }
+  return clean;
+}
+
+export async function reportGlobalStatEvent(event) {
+  if (event !== "complete" && event !== "crash") {
+    return { online: false, stats: loadLocalStats() };
+  }
+  const local = loadLocalStats();
+  if (event === "complete") local.runsCompleted += 1;
+  else if (event === "crash") local.runsCrashed += 1;
+  saveLocalStats(local);
+
+  try {
+    const resp = await fetch(STATS_ENDPOINT, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ event }),
+    });
+    if (!resp.ok) return { online: false, stats: local };
+    const data = await resp.json();
+    if (!data || !data.ok || !data.stats) {
+      return { online: false, stats: local };
+    }
+    const synced = saveLocalStats(data.stats);
+    return { online: true, stats: synced };
+  } catch {
+    return { online: false, stats: local };
+  }
+}
+
 export async function fetchGlobalLeaderboards() {
   try {
     const resp = await fetch(LEADERBOARD_ENDPOINT, { cache: "no-store" });
-    if (!resp.ok) return { online: false, leaderboards: null };
+    if (!resp.ok) return { online: false, leaderboards: null, stats: null };
     const data = await resp.json();
     if (!data || !data.ok || !data.leaderboards) {
-      return { online: false, leaderboards: null };
+      return { online: false, leaderboards: null, stats: null };
     }
-    return { online: true, leaderboards: data.leaderboards };
+    return {
+      online: true,
+      leaderboards: data.leaderboards,
+      stats: data.stats || null,
+    };
   } catch {
-    return { online: false, leaderboards: null };
+    return { online: false, leaderboards: null, stats: null };
   }
 }
 

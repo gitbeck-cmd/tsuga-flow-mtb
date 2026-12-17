@@ -6,6 +6,7 @@ export const CHARACTERS = [
     id: "bent-creek-dad",
     name: "Neighborhood Dad Tom",
     shortName: "Tom",
+    crownLabel: "KOM",
     unlockRuns: 0,
     bikeName: "Trek Slash: Fox Factory Everything",
     tagline: "Steady mid-travel trail dad energy.",
@@ -44,6 +45,7 @@ export const CHARACTERS = [
       stanchionColor: "#C68B59",
       stanchionHi: "#E3B486",
       stanchionWidth: 4.6,
+      goldSeatpost: true,
       lowerWidth: 9.2,
       tireWidth: 4.6,
       knobLen: 1.8,
@@ -56,6 +58,7 @@ export const CHARACTERS = [
     id: "bike-lane-kara",
     name: "Bike Lane Kara",
     shortName: "Kara",
+    crownLabel: "QOM",
     unlockRuns: 0,
     bikeName: "Skittles: taste the rainbow",
     tagline: "Urban advocate by day, downhill Swiftie by dusk.",
@@ -113,6 +116,7 @@ export const CHARACTERS = [
     id: "xc-kevin",
     name: "XC Kevin",
     shortName: "Kevin",
+    crownLabel: "KOM",
     unlockRuns: 2,
     bikeName: "S-works Epic: 32in wheels, 20.69lbs",
     tagline: "Aero lycra rocket built for Strava KOMs.",
@@ -163,6 +167,7 @@ export const CHARACTERS = [
     id: "multi-sport-court",
     name: "Multi-sport Court",
     shortName: "Court",
+    crownLabel: "QOM",
     unlockRuns: 2,
     bikeName: "Stumpjumper: SWAT box contents - chalk & carabiners",
     tagline: "Back to back State Champ - sending bikes, crags, and whitewater.",
@@ -206,6 +211,7 @@ export const CHARACTERS = [
       stanchionColor: "#C68B59",
       stanchionHi: "#E3B486",
       stanchionWidth: 4.6,
+      goldSeatpost: true,
       lowerWidth: 9.2,
       tireWidth: 4.6,
       knobLen: 1.8,
@@ -219,6 +225,7 @@ export const CHARACTERS = [
     id: "ebike-steve",
     name: "eBike Brian",
     shortName: "Brian",
+    crownLabel: "KOM",
     unlockRuns: 4,
     bikeName: "Amflow PX Pro: Jailbroken 60mph",
     tagline: "Full-power DJI torque & zero trail etiquette.",
@@ -269,6 +276,7 @@ export const CHARACTERS = [
     id: "endurbro",
     name: "Endurbro Dennis",
     shortName: "Dennis",
+    crownLabel: "KOM",
     unlockRuns: 4,
     bikeName: "2016 Santa Cruz Nomad: Clapped",
     tagline: "Slack 170mm sled & maximum steeze.",
@@ -319,6 +327,7 @@ export const CHARACTERS = [
     id: "grom-greta",
     name: "Grom Greta",
     shortName: "Greta",
+    crownLabel: "QOM",
     unlockRuns: 8,
     bikeName: "Transition: PBJ",
     tagline: "Pint sized prodigy with an annual Kanuga pass",
@@ -387,8 +396,10 @@ export const CHARACTERS = [
 export const TRACKS = [
   {
     id: "basmati-peak-ridge",
-    name: "Jasmine Peak Ridge",
+    name: "Jasmine Pinnacle Ridge",
     subtitle: "Classic Gnarflow",
+    difficulty: "blue",
+    difficultyLabel: "Blue Trail (Intermediate)",
     unlockRuns: 0,
     unlocked: true,
     badge: "Unlocked",
@@ -397,17 +408,41 @@ export const TRACKS = [
     id: "blueslick",
     name: "Blueslick",
     subtitle: "Jumps, Rock Gardens & Big Tabletops",
-    unlockRuns: 2,
-    unlocked: false,
-    badge: "Locked",
+    difficulty: "blue",
+    difficultyLabel: "Blue Trail (Intermediate)",
+    unlockRuns: 0,
+    unlocked: true,
+    badge: "Unlocked",
   },
   {
     id: "soamer-limpson",
     name: "Soamer Limpson",
     subtitle: "Short & Steep · Gap Jump, Brake-Check Chutes & Catch Berms",
-    unlockRuns: 4,
-    unlocked: false,
-    badge: "Locked",
+    difficulty: "black",
+    difficultyLabel: "Black Diamond (Advanced)",
+    unlockRuns: 0,
+    unlocked: true,
+    badge: "Unlocked",
+  },
+  {
+    id: "frontdoor",
+    name: "Frontdoor",
+    subtitle: "Steep, rocky, and relentless — check your speed before the roll.",
+    difficulty: "double-black",
+    difficultyLabel: "Double Black Diamond (Expert)",
+    unlockRuns: 0,
+    unlocked: true,
+    badge: "Unlocked",
+  },
+  {
+    id: "rampage",
+    name: "Brown Border Collie Rampage",
+    subtitle: "Red rock, wooden senders, and bottomless canyon gaps. Don't come up short.",
+    difficulty: "double-black",
+    difficultyLabel: "Double Black Diamond (Expert)",
+    unlockRuns: 0,
+    unlocked: true,
+    badge: "Unlocked",
   },
 ];
 
@@ -603,7 +638,13 @@ export function getAngledBikeBackdropSvg(char) {
       ${swatDetail}
 
       <!-- Dropper Post, Saddle & Stem/Handlebar -->
-      <line x1="${seatTopX}" y1="${seatTopY}" x2="${saddleX.toFixed(1)}" y2="${saddleY.toFixed(1)}" stroke="#1E1E1E" stroke-width="2.5" stroke-linecap="round"/>
+      ${
+        v.goldSeatpost
+          ? `<line x1="${seatTopX}" y1="${seatTopY}" x2="${saddleX.toFixed(1)}" y2="${saddleY.toFixed(1)}" stroke="#1E1E1E" stroke-width="4.2" stroke-linecap="round"/>
+      <line x1="${seatTopX}" y1="${seatTopY}" x2="${saddleX.toFixed(1)}" y2="${saddleY.toFixed(1)}" stroke="${v.stanchionColor}" stroke-width="2.5" stroke-linecap="round"/>
+      <line x1="${seatTopX}" y1="${seatTopY}" x2="${saddleX.toFixed(1)}" y2="${saddleY.toFixed(1)}" stroke="${v.stanchionHi}" stroke-width="0.9" stroke-linecap="round"/>`
+          : `<line x1="${seatTopX}" y1="${seatTopY}" x2="${saddleX.toFixed(1)}" y2="${saddleY.toFixed(1)}" stroke="#1E1E1E" stroke-width="2.5" stroke-linecap="round"/>`
+      }
       <line x1="${(saddleX - (isDJ ? 5.5 : 6.5)).toFixed(1)}" y1="${saddleY.toFixed(1)}" x2="${(saddleX + (isDJ ? 5.5 : 6.5)).toFixed(1)}" y2="${(saddleY - 0.8).toFixed(1)}" stroke="#1E1E1E" stroke-width="3.2" stroke-linecap="round"/>
       <line x1="${headTopX.toFixed(1)}" y1="${headTopY.toFixed(1)}" x2="${stemTopX.toFixed(1)}" y2="${stemTopY.toFixed(1)}" stroke="#1E1E1E" stroke-width="2.5" stroke-linecap="round"/>
       <path d="M${(stemTopX - 7).toFixed(1)} ${(stemTopY - 2.5).toFixed(1)} Q${stemTopX.toFixed(1)} ${stemTopY.toFixed(1)} ${(stemTopX + 10).toFixed(1)} ${(stemTopY + 1.5).toFixed(1)}" fill="none" stroke="#1E1E1E" stroke-width="2.7" stroke-linecap="round"/>

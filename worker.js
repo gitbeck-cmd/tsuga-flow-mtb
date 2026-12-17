@@ -1,4 +1,4 @@
-const VALID_TRACKS = ["basmati-peak-ridge", "blueslick", "soamer-limpson"];
+const VALID_TRACKS = ["basmati-peak-ridge", "blueslick", "soamer-limpson", "frontdoor", "rampage"];
 const MAX_REPLAY_BYTES = 250 * 1024;
 const MAX_REPLAY_INDEX = 60;
 const ID_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
@@ -102,7 +102,7 @@ function sanitizeReplaySummary(raw) {
     character_id: String(raw.character_id || "bent-creek-dad").trim().slice(0, 32),
     character_name: String(raw.character_name || "Neighborhood Dad Tom").trim().slice(0, 32),
     track_id: trackId,
-    track_name: String(raw.track_name || "Jasmine Peak Ridge").trim().slice(0, 40),
+    track_name: String(raw.track_name || "Jasmine Pinnacle Ridge").trim().slice(0, 40),
     outcome: raw.outcome === "crashed" ? "crashed" : "finished",
     score: Math.max(0, Math.min(500000, Math.round(Number(raw.score) || 0))),
     style_score: Math.max(0, Math.min(500000, Math.round(Number(raw.style_score) || 0))),
@@ -110,6 +110,12 @@ function sanitizeReplaySummary(raw) {
     created_at: Number(raw.created_at) || Date.now(),
     source: raw.source === "leaderboard" ? "leaderboard" : "shared",
   };
+}
+
+function sanitizeGlobalStats(raw) {
+  const runsCompleted = Math.max(0, Math.floor(Number(raw?.runsCompleted) || 0));
+  const runsCrashed = Math.max(0, Math.floor(Number(raw?.runsCrashed) || 0));
+  return { runsCompleted, runsCrashed };
 }
 
 async function handleLeaderboard(request, env) {
@@ -127,14 +133,18 @@ async function handleLeaderboard(request, env) {
 
   try {
     if (request.method === "GET") {
-      const results = await Promise.all(
-        VALID_TRACKS.map(async (trackId) => {
-          const data = await kv.get(`track-${trackId}`, "json");
-          return [trackId, Array.isArray(data) ? pruneTrailEntries(data) : []];
-        })
-      );
+      const [results, rawStats] = await Promise.all([
+        Promise.all(
+          VALID_TRACKS.map(async (trackId) => {
+            const data = await kv.get(`track-${trackId}`, "json");
+            return [trackId, Array.isArray(data) ? pruneTrailEntries(data) : []];
+          })
+        ),
+        kv.get("global-stats", "json"),
+      ]);
       const leaderboards = Object.fromEntries(results);
-      return Response.json({ ok: true, leaderboards }, { status: 200, headers: DEFAULT_HEADERS });
+      const stats = sanitizeGlobalStats(rawStats);
+      return Response.json({ ok: true, leaderboards, stats }, { status: 200, headers: DEFAULT_HEADERS });
     }
 
     if (request.method === "POST") {
@@ -310,6 +320,58 @@ async function handleReplays(request, env, replayIdParam = "") {
   }
 }
 
+async function handleStats(request, env) {
+  if (request.method === "OPTIONS") {
+    return new Response(null, { status: 204, headers: DEFAULT_HEADERS });
+  }
+
+  const kv = env.LEADERBOARD_KV;
+  if (!kv) {
+    return Response.json(
+      { ok: false, error: "LEADERBOARD_KV binding is not configured" },
+      { status: 503, headers: DEFAULT_HEADERS }
+    );
+  }
+
+  try {
+    if (request.method === "GET") {
+      const rawStats = await kv.get("global-stats", "json");
+      return Response.json(
+        { ok: true, stats: sanitizeGlobalStats(rawStats) },
+        { status: 200, headers: DEFAULT_HEADERS }
+      );
+    }
+
+    if (request.method === "POST") {
+      const body = await request.json().catch(() => null);
+      const event = typeof body?.event === "string" ? body.event.trim() : "";
+      if (event !== "complete" && event !== "crash") {
+        return Response.json(
+          { ok: false, error: "Invalid stat event" },
+          { status: 400, headers: DEFAULT_HEADERS }
+        );
+      }
+
+      const current = sanitizeGlobalStats(await kv.get("global-stats", "json"));
+      if (event === "complete") {
+        current.runsCompleted += 1;
+      } else if (event === "crash") {
+        current.runsCrashed += 1;
+      }
+      await kv.put("global-stats", JSON.stringify(current));
+
+      return Response.json({ ok: true, stats: current }, { status: 200, headers: DEFAULT_HEADERS });
+    }
+
+    return new Response("Method Not Allowed", { status: 405, headers: DEFAULT_HEADERS });
+  } catch (err) {
+    return Response.json(
+      { ok: false, error: err?.message || "Stats storage error" },
+      { status: 500, headers: DEFAULT_HEADERS }
+    );
+  }
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -317,6 +379,9 @@ export default {
 
     if (path === "/api/leaderboard") {
       return handleLeaderboard(request, env);
+    }
+    if (path === "/api/stats") {
+      return handleStats(request, env);
     }
     if (path === "/api/replays") {
       return handleReplays(request, env, "");

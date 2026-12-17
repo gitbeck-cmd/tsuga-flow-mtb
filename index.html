@@ -67,6 +67,25 @@
             <div class="menu-player-bar">
               <span>Player: <strong id="menu-player-name">—</strong></span>
               <button id="btn-switch-user" class="dev-btn" type="button" title="Change username">Switch</button>
+              <div id="menu-audio-wrap" class="audio-popover-wrap">
+                <button id="btn-audio-menu" class="dev-btn menu-audio-btn" type="button" title="Volume (V to Mute)" aria-label="Volume" aria-expanded="false" aria-controls="menu-volume-popover">
+                  <svg id="icon-menu-sound-on" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                    <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                    <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+                  </svg>
+                  <svg id="icon-menu-sound-off" class="hidden" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                    <line x1="23" y1="9" x2="17" y2="15"></line>
+                    <line x1="17" y1="9" x2="23" y2="15"></line>
+                  </svg>
+                </button>
+                <div id="menu-volume-popover" class="volume-popover hidden" role="dialog" aria-label="Volume">
+                  <button id="btn-menu-mute-toggle" class="volume-mute-btn" type="button" title="Mute / Unmute (V)" aria-label="Mute or Unmute">Mute</button>
+                  <input id="slider-volume-menu" class="volume-slider" type="range" min="0" max="100" step="1" value="100" aria-label="Master Volume" />
+                  <span id="label-volume-menu" class="volume-pct">100%</span>
+                </div>
+              </div>
             </div>
           </div>
           <nav class="menu-tabs" role="tablist" aria-label="Main Menu Tabs">
@@ -303,7 +322,19 @@
 
         <div id="tab-panel-leaderboard" class="menu-tab-panel hidden" role="tabpanel" aria-labelledby="tab-btn-leaderboard">
           <div class="lb-toolbar">
-            <span id="lb-status-pill" class="lb-status-pill">Local Leaderboard</span>
+            <div class="lb-toolbar-left">
+              <span id="lb-status-pill" class="lb-status-pill">Local Leaderboard</span>
+              <div class="lb-global-stats" aria-label="Global Trail Statistics">
+                <span class="lb-stat-chip">
+                  <span class="lb-stat-label">Total Runs Completed</span>
+                  <strong id="lb-total-runs">0</strong>
+                </span>
+                <span class="lb-stat-chip lb-stat-chip-crash">
+                  <span class="lb-stat-label">Total Crashes</span>
+                  <strong id="lb-total-crashes">0</strong>
+                </span>
+              </div>
+            </div>
             <button id="btn-lb-refresh" class="dev-btn" type="button" title="Refresh global leaderboard">Refresh</button>
           </div>
           <div id="leaderboard-sections" class="leaderboard-grid"></div>
@@ -318,6 +349,8 @@
                 <button type="button" class="replays-filter-btn" data-track="basmati-peak-ridge">Jasmine</button>
                 <button type="button" class="replays-filter-btn" data-track="blueslick">Blueslick</button>
                 <button type="button" class="replays-filter-btn" data-track="soamer-limpson">Soamer</button>
+                <button type="button" class="replays-filter-btn" data-track="frontdoor">Frontdoor</button>
+                <button type="button" class="replays-filter-btn" data-track="rampage">Rampage</button>
               </div>
             </div>
             <button id="btn-replays-refresh" class="dev-btn" type="button" title="Refresh saved replays">Refresh</button>
@@ -331,13 +364,10 @@
     <header id="hud-top" class="hidden">
       <div class="hud-left">
         <div class="trail-tag">
-          <span id="hud-trail-name" class="trail-name">JASMINE PEAK RIDGE</span>
-          <span class="trail-sep">·</span>
-          <span id="section-label">1. Start Gate &amp; Roll-In</span>
+          <span id="hud-trail-name" class="trail-name">JASMINE PINNACLE RIDGE</span>
         </div>
-        <div id="hud-rider-tag" class="rider-pill" title="Active Rider & Steeze Multiplier">
+        <div id="hud-rider-tag" class="rider-pill" title="Active Rider">
           <span id="hud-rider-name">Neighborhood Dad Tom</span>
-          <span id="hud-steeze-mult" class="steeze-badge">1.25×</span>
         </div>
       </div>
 
@@ -374,18 +404,25 @@
             <line x1="3" y1="21" x2="10" y2="14"></line>
           </svg>
         </button>
-        <button id="btn-audio" class="ink-icon-btn" type="button" title="Toggle Sound (V)" aria-label="Toggle Sound">
-          <svg id="icon-sound-on" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
-            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
-            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
-          </svg>
-          <svg id="icon-sound-off" class="hidden" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
-            <line x1="23" y1="9" x2="17" y2="15"></line>
-            <line x1="17" y1="9" x2="23" y2="15"></line>
-          </svg>
-        </button>
+        <div id="hud-audio-wrap" class="audio-popover-wrap">
+          <button id="btn-audio" class="ink-icon-btn" type="button" title="Volume (V to Mute)" aria-label="Volume" aria-expanded="false" aria-controls="hud-volume-popover">
+            <svg id="icon-sound-on" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+              <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+              <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+            </svg>
+            <svg id="icon-sound-off" class="hidden" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+              <line x1="23" y1="9" x2="17" y2="15"></line>
+              <line x1="17" y1="9" x2="23" y2="15"></line>
+            </svg>
+          </button>
+          <div id="hud-volume-popover" class="volume-popover hidden" role="dialog" aria-label="Volume">
+            <button id="btn-hud-mute-toggle" class="volume-mute-btn" type="button" title="Mute / Unmute (V)" aria-label="Mute or Unmute">Mute</button>
+            <input id="slider-volume-hud" class="volume-slider" type="range" min="0" max="100" step="1" value="100" aria-label="Master Volume" />
+            <span id="label-volume-hud" class="volume-pct">100%</span>
+          </div>
+        </div>
         <button id="btn-restart" class="ink-icon-btn" type="button" title="Restart Run" aria-label="Restart Run">
           <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path>
@@ -398,6 +435,19 @@
 
     <!-- Live Trick / Balance Banner -->
     <div id="live-trick-banner" class="hidden"></div>
+
+    <!-- Thunderstorm Countdown Banner -->
+    <div id="storm-countdown-banner" class="storm-countdown-banner hidden" role="status" aria-live="polite">
+      <span class="storm-bolt-icon" aria-hidden="true">⚡</span>
+      <span id="storm-countdown-text">THUNDERSTORM INCOMING: 3...</span>
+    </div>
+
+    <!-- Thunderstorm Left-Edge Approaching Warning -->
+    <div id="storm-edge-warning" class="storm-edge-warning hidden" aria-hidden="true">
+      <span class="storm-edge-arrow">◀</span>
+      <span class="storm-edge-bolt">⚡</span>
+      <span id="storm-edge-label" class="storm-edge-label">STORM</span>
+    </div>
 
     <!-- Large Completed Trick Confirmation Popup -->
     <div id="trick-confirm-popup" class="trick-confirm-popup hidden" aria-live="polite">
@@ -452,7 +502,7 @@
     <div id="finish-overlay" class="overlay hidden" role="dialog" aria-live="polite">
       <div class="sketch-card finish-card">
         <div id="final-stage-kicker" class="card-kicker">LEVEL 1 COMPLETE · PISGAH NATIONAL FOREST</div>
-        <h2 id="final-track-name">JASMINE PEAK RIDGE</h2>
+        <h2 id="final-track-name">JASMINE PINNACLE RIDGE</h2>
         <div id="final-rider-label" class="final-rider-label">Rider: Neighborhood Dad Tom · 1.25× Steeze</div>
         <div id="unlock-banner" class="unlock-banner hidden">NEW RIDER UNLOCKED!</div>
         <div class="score-grid">
@@ -488,7 +538,7 @@
     <div id="replay-hud" class="replay-hud hidden" aria-label="Replay Controls">
       <div class="replay-hud-top">
         <span class="replay-badge">REPLAY</span>
-        <span id="replay-hud-meta" class="replay-meta">TrailRipper · Neighborhood Dad Tom · Jasmine Peak Ridge</span>
+        <span id="replay-hud-meta" class="replay-meta">TrailRipper · Neighborhood Dad Tom · Jasmine Pinnacle Ridge</span>
         <span id="replay-hud-time" class="replay-time">00:00.00 / 00:00.00</span>
       </div>
       <div class="replay-progress-track" aria-hidden="true">

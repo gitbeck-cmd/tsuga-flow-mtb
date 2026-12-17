@@ -38,6 +38,9 @@ import {
   formatRunsRemaining,
   getPendingUnlocks,
   markUnlocksAnnounced,
+  loadLocalStats,
+  saveLocalStats,
+  reportGlobalStatEvent,
 } from "./storage.js";
 
 const { Body, Engine, Events } = window.Matter;
@@ -45,6 +48,13 @@ const { Body, Engine, Events } = window.Matter;
 const FIXED_HZ = 120;
 const FIXED_DT = 1 / FIXED_HZ;
 const FIXED_MS = 1000 / FIXED_HZ;
+
+// Thunderstorm anti-camping mechanic (world px/sec; normal riding averages ~355–425 px/s)
+const THUNDERSTORM_COUNTDOWN_SEC = 3.0;
+const THUNDERSTORM_SPEED = 450; // Easy-to-tune storm front speed in world px/sec
+const THUNDERSTORM_SPAWN_OFFSET = 680; // Spawns off-screen left behind level.spawn.x so it rolls in smoothly
+const THUNDERSTORM_CATCH_MARGIN = 48; // Front must pass rider X by this margin to trigger crash
+const THUNDERSTORM_EDGE_WARN_DIST = 650; // Off-screen left distance (world px) to show edge indicator
 
 function clamp(v, min, max) {
   return v < min ? min : v > max ? max : v;
@@ -70,14 +80,16 @@ const canvas = document.getElementById("game-canvas");
 const elHudTop = document.getElementById("hud-top");
 const elHudControls = document.getElementById("hud-controls");
 const elHudTrailName = document.getElementById("hud-trail-name");
-const elSection = document.getElementById("section-label");
 const elHudRiderName = document.getElementById("hud-rider-name");
-const elHudSteezeMult = document.getElementById("hud-steeze-mult");
 const elTimer = document.getElementById("hud-timer");
 const elStyle = document.getElementById("hud-style");
 const elComboWrap = document.getElementById("hud-combo-wrap");
 const elCombo = document.getElementById("hud-combo");
 const elLiveBanner = document.getElementById("live-trick-banner");
+const elStormCountdownBanner = document.getElementById("storm-countdown-banner");
+const elStormCountdownText = document.getElementById("storm-countdown-text");
+const elStormEdgeWarning = document.getElementById("storm-edge-warning");
+const elStormEdgeLabel = document.getElementById("storm-edge-label");
 const elTrickConfirm = document.getElementById("trick-confirm-popup");
 const elTrickConfirmLevel = document.getElementById("trick-confirm-level");
 const elTrickConfirmName = document.getElementById("trick-confirm-name");
@@ -109,6 +121,8 @@ const btnPresetDefault = document.getElementById("btn-preset-default");
 const btnPresetSwitch = document.getElementById("btn-preset-switch");
 const btnPresetToms = document.getElementById("btn-preset-toms");
 const elLbStatusPill = document.getElementById("lb-status-pill");
+const elLbTotalRuns = document.getElementById("lb-total-runs");
+const elLbTotalCrashes = document.getElementById("lb-total-crashes");
 const btnLbRefresh = document.getElementById("btn-lb-refresh");
 const elLeaderboardSections = document.getElementById("leaderboard-sections");
 const elReplaysStatusPill = document.getElementById("replays-status-pill");
@@ -148,9 +162,22 @@ const elFinalTrickBreakdown = document.getElementById("final-trick-breakdown");
 const elFinalUnlockProgress = document.getElementById("final-unlock-progress");
 
 const btnMenu = document.getElementById("btn-menu");
+const hudAudioWrap = document.getElementById("hud-audio-wrap");
 const btnAudio = document.getElementById("btn-audio");
 const iconSoundOn = document.getElementById("icon-sound-on");
 const iconSoundOff = document.getElementById("icon-sound-off");
+const hudVolumePopover = document.getElementById("hud-volume-popover");
+const btnHudMuteToggle = document.getElementById("btn-hud-mute-toggle");
+const sliderVolumeHud = document.getElementById("slider-volume-hud");
+const labelVolumeHud = document.getElementById("label-volume-hud");
+const menuAudioWrap = document.getElementById("menu-audio-wrap");
+const btnAudioMenu = document.getElementById("btn-audio-menu");
+const iconMenuSoundOn = document.getElementById("icon-menu-sound-on");
+const iconMenuSoundOff = document.getElementById("icon-menu-sound-off");
+const menuVolumePopover = document.getElementById("menu-volume-popover");
+const btnMenuMuteToggle = document.getElementById("btn-menu-mute-toggle");
+const sliderVolumeMenu = document.getElementById("slider-volume-menu");
+const labelVolumeMenu = document.getElementById("label-volume-menu");
 const btnRestart = document.getElementById("btn-restart");
 const btnCrashRestart = document.getElementById("btn-crash-restart");
 const btnCrashShare = document.getElementById("btn-crash-share");
@@ -184,6 +211,35 @@ const btnTouchPedal = document.getElementById("btn-touch-pedal");
 
 const renderer = createRenderer(canvas);
 const audio = createAudioEngine();
+
+const VOLUME_STORAGE_KEY = "rhodo_flow_volume";
+
+function loadSavedVolume() {
+  try {
+    const raw = window.localStorage.getItem(VOLUME_STORAGE_KEY);
+    if (raw === null) return 1.0;
+    const parsed = Number(raw);
+    if (Number.isFinite(parsed)) {
+      return Math.max(0, Math.min(1, parsed));
+    }
+  } catch {
+    // Ignore localStorage errors
+  }
+  return 1.0;
+}
+
+function saveVolume(vol) {
+  try {
+    const v = Math.max(0, Math.min(1, Number(vol)));
+    if (Number.isFinite(v)) {
+      window.localStorage.setItem(VOLUME_STORAGE_KEY, v.toFixed(2));
+    }
+  } catch {
+    // Ignore localStorage errors
+  }
+}
+
+audio.setVolume(loadSavedVolume());
 
 // Mobile Touch Device & Orientation Detection (desktop remains untouched)
 const coarseMql = typeof window.matchMedia === "function" ? window.matchMedia("(pointer: coarse)") : null;
@@ -268,11 +324,61 @@ function clearAllInputs() {
   syncInput();
 }
 
+function closeVolumePopovers() {
+  if (menuVolumePopover) menuVolumePopover.classList.add("hidden");
+  if (hudVolumePopover) hudVolumePopover.classList.add("hidden");
+  if (btnAudioMenu) btnAudioMenu.setAttribute("aria-expanded", "false");
+  if (btnAudio) btnAudio.setAttribute("aria-expanded", "false");
+}
+
+function isAnyVolumePopoverOpen() {
+  return Boolean(
+    (menuVolumePopover && !menuVolumePopover.classList.contains("hidden")) ||
+      (hudVolumePopover && !hudVolumePopover.classList.contains("hidden"))
+  );
+}
+
+function toggleVolumePopover(popoverEl, triggerBtn) {
+  if (!popoverEl) return;
+  audio.init();
+  const willOpen = popoverEl.classList.contains("hidden");
+  closeVolumePopovers();
+  if (willOpen) {
+    popoverEl.classList.remove("hidden");
+    if (triggerBtn) triggerBtn.setAttribute("aria-expanded", "true");
+    updateAudioIcon();
+  }
+}
+
 function updateAudioIcon() {
   const isMuted = audio.isMuted();
+  const pct = Math.round(audio.getVolume() * 100);
+  const pctText = `${pct}%`;
+
   iconSoundOn.classList.toggle("hidden", isMuted);
   iconSoundOff.classList.toggle("hidden", !isMuted);
   btnAudio.classList.toggle("muted", isMuted);
+
+  if (btnAudioMenu) {
+    if (iconMenuSoundOn) iconMenuSoundOn.classList.toggle("hidden", isMuted);
+    if (iconMenuSoundOff) iconMenuSoundOff.classList.toggle("hidden", !isMuted);
+    btnAudioMenu.classList.toggle("muted", isMuted);
+  }
+
+  for (const slider of [sliderVolumeMenu, sliderVolumeHud]) {
+    if (slider && slider.value !== String(pct)) {
+      slider.value = String(pct);
+    }
+  }
+  for (const lbl of [labelVolumeMenu, labelVolumeHud]) {
+    if (lbl) lbl.textContent = pctText;
+  }
+  for (const muteBtn of [btnMenuMuteToggle, btnHudMuteToggle]) {
+    if (muteBtn) {
+      muteBtn.textContent = isMuted ? "Unmute" : "Mute";
+      muteBtn.classList.toggle("is-muted", isMuted);
+    }
+  }
 }
 
 // Game World & Session State
@@ -290,6 +396,7 @@ let trickConfirmTimer = 0;
 let stageTrickStats = {};
 let stageFlipStats = { backflip: {}, frontflip: {} };
 let clearedBerms = new Set();
+let firedBooters = new Set();
 
 const replayRecorder = createReplayRecorder();
 let lastRunMeta = null;
@@ -317,6 +424,24 @@ const cam = {
 
 // Trick & Combo Detection State
 let trickState = createFreshTrickState();
+
+function createFreshThunderstormState(spawnX = 145, countdownSec = THUNDERSTORM_COUNTDOWN_SEC) {
+  const startCountdown =
+    typeof countdownSec === "number" && countdownSec > 0 ? countdownSec : THUNDERSTORM_COUNTDOWN_SEC;
+  return {
+    enabled: false,
+    countdown: startCountdown,
+    arrivedBannerTimer: 0,
+    active: false,
+    frontX: spawnX - THUNDERSTORM_SPAWN_OFFSET,
+    lightningFlash: 0,
+    nextLightningTimer: 1.6,
+    lightningSeed: 1,
+    caught: false,
+  };
+}
+
+let thunderstorm = createFreshThunderstormState(145);
 
 function createFreshTrickState() {
   return {
@@ -395,8 +520,9 @@ function spawnDirtParticles(x, y, vx, vy, count = 4, color = "#6F4E37") {
   }
 }
 
-function spawnLandingDust(x, y, intensity = 1) {
+function spawnLandingDust(x, y, intensity = 1, dustColor = null) {
   const count = Math.min(12, Math.floor(4 + intensity * 6));
+  const color = dustColor || (level && level.theme && level.theme.dustColor) || null;
   for (let i = 0; i < count; i++) {
     particles.push({
       kind: "dust",
@@ -405,6 +531,7 @@ function spawnLandingDust(x, y, intensity = 1) {
       vx: (Math.random() - 0.5) * 90,
       vy: -15 - Math.random() * 45,
       size: 4 + Math.random() * 6,
+      color,
       life: 0.4 + Math.random() * 0.3,
       maxLife: 0.7,
     });
@@ -881,11 +1008,25 @@ function updateTricks(dt, slopeAngle = 0) {
   }
 
   if (trickState.airborne) {
-    while (trickState.airRotationAccum >= flipThresholdFor(trickState.frontflipsThisAir + 1)) {
-      recordFlipRotation("frontflip", fx, fy);
+    // Do not count upside-down loop-de-loop travel as a mid-air flip
+    let insideLoop = false;
+    if (level && level.loops) {
+      for (let i = 0; i < level.loops.length; i++) {
+        if (level.loops[i].phase === "inside") {
+          insideLoop = true;
+          break;
+        }
+      }
     }
-    while (trickState.airRotationAccum <= -flipThresholdFor(trickState.backflipsThisAir + 1)) {
-      recordFlipRotation("backflip", fx, fy);
+    if (insideLoop) {
+      trickState.airRotationAccum = 0;
+    } else {
+      while (trickState.airRotationAccum >= flipThresholdFor(trickState.frontflipsThisAir + 1)) {
+        recordFlipRotation("frontflip", fx, fy);
+      }
+      while (trickState.airRotationAccum <= -flipThresholdFor(trickState.backflipsThisAir + 1)) {
+        recordFlipRotation("backflip", fx, fy);
+      }
     }
   }
 
@@ -1086,6 +1227,33 @@ function escapeHtml(str) {
 
 let leaderboardMode = "local"; // "local" | "syncing" | "global"
 let leaderboardSort = { by: "score", dir: "desc" };
+let globalStats = loadLocalStats();
+
+function renderGlobalStats() {
+  if (elLbTotalRuns) {
+    elLbTotalRuns.textContent = (globalStats.runsCompleted || 0).toLocaleString();
+  }
+  if (elLbTotalCrashes) {
+    elLbTotalCrashes.textContent = (globalStats.runsCrashed || 0).toLocaleString();
+  }
+}
+
+function trackStatEvent(event) {
+  if (event === "complete") {
+    globalStats.runsCompleted = (globalStats.runsCompleted || 0) + 1;
+  } else if (event === "crash") {
+    globalStats.runsCrashed = (globalStats.runsCrashed || 0) + 1;
+  } else {
+    return;
+  }
+  renderGlobalStats();
+  reportGlobalStatEvent(event).then((res) => {
+    if (res && res.online && res.stats) {
+      globalStats = res.stats;
+      renderGlobalStats();
+    }
+  });
+}
 
 function updateLeaderboardStatusPill() {
   if (!elLbStatusPill) return;
@@ -1107,11 +1275,15 @@ async function refreshGlobalLeaderboards() {
   const res = await fetchGlobalLeaderboards();
   if (res.online && res.leaderboards) {
     progress = mergeGlobalLeaderboards(progress, res.leaderboards);
+    if (res.stats) {
+      globalStats = saveLocalStats(res.stats);
+    }
     leaderboardMode = "global";
   } else {
     leaderboardMode = "local";
   }
   updateLeaderboardStatusPill();
+  renderGlobalStats();
   renderLeaderboard();
 }
 
@@ -1142,6 +1314,7 @@ function toggleLeaderboardSort(col) {
 }
 
 function renderLeaderboard() {
+  renderGlobalStats();
   if (!elLeaderboardSections) return;
   const curNameLower = (progress.username || "").trim().toLowerCase();
   const { by, dir } = leaderboardSort;
@@ -1179,9 +1352,16 @@ function renderLeaderboard() {
           const watchBtn = e.replayId
             ? `<button type="button" class="lb-watch-btn" data-replay-id="${escapeHtml(e.replayId)}" title="Watch replay">Watch</button>`
             : "";
+          let rankHtml = `#${idx + 1}`;
+          if (idx === 0) {
+            const riderMeta = getCharacterById(e.characterId);
+            const crown = riderMeta && riderMeta.crownLabel === "QOM" ? "QOM" : "KOM";
+            const crownTitle = crown === "QOM" ? "Queen of the Mountain" : "King of the Mountain";
+            rankHtml = `<span class="lb-crown-badge is-${crown.toLowerCase()}" title="${crownTitle}" aria-label="${crownTitle}"><svg class="lb-crown-svg" viewBox="0 0 54 34" width="44" height="28" aria-hidden="true"><path d="M5 30 L3 10 L15 16.5 L27 5 L39 16.5 L51 10 L49 30 Z" fill="#F4C430" stroke="#7A4B08" stroke-width="2" stroke-linejoin="round"/><circle cx="3.2" cy="9" r="2.2" fill="#FFE066" stroke="#7A4B08" stroke-width="1.4"/><circle cx="27" cy="4.2" r="2.4" fill="#FFE066" stroke="#7A4B08" stroke-width="1.4"/><circle cx="50.8" cy="9" r="2.2" fill="#FFE066" stroke="#7A4B08" stroke-width="1.4"/><text x="27" y="26.8" text-anchor="middle" fill="#4A2B04" font-size="8.6" font-weight="900" font-family="inherit" letter-spacing="0.2">${crown}</text></svg></span>`;
+          }
           return `
             <tr class="lb-row${rankClass}${meClass}">
-              <td class="lb-rank">#${idx + 1}</td>
+              <td class="lb-rank">${rankHtml}</td>
               <td>
                 <span class="lb-player-name">${escapeHtml(e.username)}</span>
                 <span class="lb-rider-sub">${escapeHtml(e.characterName)}</span>
@@ -1580,10 +1760,18 @@ function startReplayPlayback(record) {
   elMenuOverlay.classList.add("hidden");
   elUsernameOverlay.classList.add("hidden");
   elReplayLoadingOverlay.classList.add("hidden");
+  closeVolumePopovers();
   clearAllInputs();
 
   resetRun({ showHud: false, keepMenuState: false, showIntroQuote: false });
   gameState = "replay";
+  audio.setMenuMusicActive(false);
+  thunderstorm.enabled = false;
+  thunderstorm.active = false;
+  thunderstorm.caught = false;
+  thunderstorm.arrivedBannerTimer = 0;
+  if (elStormCountdownBanner) elStormCountdownBanner.classList.add("hidden");
+  if (elStormEdgeWarning) elStormEdgeWarning.classList.add("hidden");
   elHudTop.classList.remove("hidden");
   elHudControls.classList.add("hidden");
   elComboWrap.classList.add("hidden");
@@ -1591,8 +1779,6 @@ function startReplayPlayback(record) {
 
   elHudTrailName.textContent = level.name.toUpperCase();
   elHudRiderName.textContent = activeCharacter.name;
-  elHudSteezeMult.textContent = `${activeCharacter.steezeMult}×`;
-  elSection.textContent = "REPLAY";
 
   if (elReplayHudMeta) {
     const outcomeTag = record.outcome === "crashed" ? "Yard Sale" : `${(Number(record.score) || 0).toLocaleString()} pts`;
@@ -1614,6 +1800,7 @@ function startReplayPlayback(record) {
 
 async function loadAndStartReplayById(id) {
   if (!id) return;
+  audio.setMenuMusicActive(false);
   elMenuOverlay.classList.add("hidden");
   elUsernameOverlay.classList.add("hidden");
   elReplayLoadingTitle.textContent = "Loading Replay…";
@@ -1933,6 +2120,20 @@ function setGameMenuStep(step) {
   updateViewportUiScale();
 }
 
+function getTrailDifficultyBadgeHtml(track) {
+  const diff = track?.difficulty || "blue";
+  if (diff === "double-black") {
+    const label = escapeHtml(track?.difficultyLabel || "Double Black Diamond (Expert)");
+    return `<span class="trail-diff-badge is-double-black" title="${label}" aria-label="${label}"><svg viewBox="0 0 32 18" width="25" height="14" aria-hidden="true"><polygon points="8.5,2 15,9 8.5,16 2,9" fill="#1E1E1E" stroke="#1E1E1E" stroke-width="1.0" stroke-linejoin="round"/><polygon points="23.5,2 30,9 23.5,16 17,9" fill="#1E1E1E" stroke="#1E1E1E" stroke-width="1.0" stroke-linejoin="round"/></svg></span>`;
+  }
+  if (diff === "black") {
+    const label = escapeHtml(track?.difficultyLabel || "Black Diamond (Advanced)");
+    return `<span class="trail-diff-badge is-black" title="${label}" aria-label="${label}"><svg viewBox="0 0 18 18" width="14" height="14" aria-hidden="true"><polygon points="9,1.8 16.2,9 9,16.2 1.8,9" fill="#1E1E1E" stroke="#1E1E1E" stroke-width="1.1" stroke-linejoin="round"/></svg></span>`;
+  }
+  const label = escapeHtml(track?.difficultyLabel || "Blue Trail (Intermediate)");
+  return `<span class="trail-diff-badge is-blue" title="${label}" aria-label="${label}"><svg viewBox="0 0 18 18" width="14" height="14" aria-hidden="true"><rect x="2.5" y="2.5" width="13" height="13" rx="2" fill="#2364AA" stroke="#1E1E1E" stroke-width="1.6"/></svg></span>`;
+}
+
 function renderMainMenu() {
   if (!isCharacterUnlocked(progress, progress.selectedCharacterId)) {
     progress.selectedCharacterId = CHARACTERS[0].id;
@@ -1987,7 +2188,10 @@ function renderMainMenu() {
 
     card.innerHTML = `
       <div class="card-top-row">
-        <span class="card-title">${track.name}</span>
+        <div class="track-title-group">
+          ${getTrailDifficultyBadgeHtml(track)}
+          <span class="card-title">${track.name}</span>
+        </div>
         ${badge}
       </div>
       <div class="card-tagline">${track.subtitle}</div>
@@ -2157,6 +2361,7 @@ function setActiveMenuTab(tabId) {
 }
 
 function openMainMenu() {
+  closeVolumePopovers();
   clearAllInputs();
   clearReplayQueryParam();
   activeReplayPlayer = null;
@@ -2170,9 +2375,16 @@ function openMainMenu() {
   resetRun({ showHud: false, keepMenuState: true });
   introQuote = null;
   gameState = "menu";
+  audio.setMenuMusicActive(true);
+  thunderstorm.enabled = false;
+  thunderstorm.active = false;
+  thunderstorm.caught = false;
+  thunderstorm.arrivedBannerTimer = 0;
   elCrashOverlay.classList.add("hidden");
   elFinishOverlay.classList.add("hidden");
   elLiveBanner.classList.add("hidden");
+  if (elStormCountdownBanner) elStormCountdownBanner.classList.add("hidden");
+  if (elStormEdgeWarning) elStormEdgeWarning.classList.add("hidden");
   if (elReplayHud) elReplayHud.classList.add("hidden");
   if (elReplayLoadingOverlay) elReplayLoadingOverlay.classList.add("hidden");
   hideTrickConfirm();
@@ -2192,6 +2404,8 @@ function startRun() {
     return;
   }
   audio.init();
+  audio.setMenuMusicActive(false);
+  closeVolumePopovers();
   clearAllInputs();
   progress.selectedCharacterId = activeCharacter.id;
   progress.selectedTrackId = activeTrack.id;
@@ -2212,6 +2426,7 @@ function resetRun({ showHud = true, keepMenuState = false, showIntroQuote = fals
   level = createLevel(engine.world, activeTrack.id);
   bike = createBike(engine.world, level.spawn.x, level.spawn.y, activeCharacter, {
     hardImpactCrashSpeed: level.hardImpactCrashSpeed || 0,
+    hardImpactCrashReason: level.hardImpactCrashReason || "",
   });
 
   // Wire per-substep collision events for wheel ground contact, surface detection, and rider crashes
@@ -2237,6 +2452,7 @@ function resetRun({ showHud = true, keepMenuState = false, showIntroQuote = fals
   stageTrickStats = {};
   stageFlipStats = { backflip: {}, frontflip: {} };
   clearedBerms = new Set();
+  firedBooters = new Set();
   particles = [];
   popups = [];
   introQuote =
@@ -2244,6 +2460,8 @@ function resetRun({ showHud = true, keepMenuState = false, showIntroQuote = fals
       ? { text: activeCharacter.quote, life: 3.2, maxLife: 3.2 }
       : null;
   trickState = createFreshTrickState();
+  thunderstorm = createFreshThunderstormState(level.spawn.x, level.stormCountdownSec);
+  thunderstorm.enabled = !keepMenuState;
   replayRecorder.reset();
   lastRunMeta = null;
   lastRunReplayId = null;
@@ -2260,6 +2478,14 @@ function resetRun({ showHud = true, keepMenuState = false, showIntroQuote = fals
   elCrashOverlay.classList.add("hidden");
   elFinishOverlay.classList.add("hidden");
   elLiveBanner.classList.add("hidden");
+  if (elStormCountdownBanner) {
+    elStormCountdownBanner.classList.add("hidden");
+    elStormCountdownBanner.classList.remove("is-arrived");
+  }
+  if (elStormEdgeWarning) {
+    elStormEdgeWarning.classList.add("hidden");
+    elStormEdgeWarning.classList.remove("is-urgent");
+  }
   if (elReplayHud) elReplayHud.classList.add("hidden");
   if (elCrashShareStatus) {
     elCrashShareStatus.innerHTML = "";
@@ -2289,6 +2515,7 @@ function resetRun({ showHud = true, keepMenuState = false, showIntroQuote = fals
 function triggerFinish() {
   if (gameState === "finished" || gameState === "crashed" || gameState === "menu") return;
   gameState = "finished";
+  trackStatEvent("complete");
   updateMobileControlsVisibility();
 
   const fx = bike.state.frame.position.x;
@@ -2480,10 +2707,6 @@ function updateHUD() {
   elStyle.textContent = styleScore.toLocaleString();
   elHudTrailName.textContent = level.name.toUpperCase();
   elHudRiderName.textContent = activeCharacter.name;
-  elHudSteezeMult.textContent = `${activeCharacter.steezeMult}×`;
-
-  const sec = level.getSectionAt(bike.state.frame.position.x);
-  elSection.textContent = sec.name;
 
   // Pending Combo pill (includes live accumulating Manual / Nose Manual points)
   const activeManual =
@@ -2501,6 +2724,129 @@ function updateHUD() {
   } else {
     elComboWrap.classList.add("hidden");
   }
+
+  updateThunderstormHud();
+}
+
+function updateThunderstormHud() {
+  const canShowHud =
+    thunderstorm.enabled &&
+    (gameState === "ready" || gameState === "riding") &&
+    !bike.state.crashed;
+
+  if (elStormCountdownBanner && elStormCountdownText) {
+    if (canShowHud && !thunderstorm.active && thunderstorm.countdown > 0) {
+      const sec = Math.ceil(thunderstorm.countdown);
+      elStormCountdownText.textContent = `THUNDERSTORM INCOMING: ${sec}...`;
+      elStormCountdownBanner.classList.remove("is-arrived");
+      elStormCountdownBanner.classList.remove("hidden");
+    } else if (canShowHud && thunderstorm.arrivedBannerTimer > 0) {
+      elStormCountdownText.textContent = "THUNDERSTORM ON TRAIL — KEEP MOVING!";
+      elStormCountdownBanner.classList.add("is-arrived");
+      elStormCountdownBanner.classList.remove("hidden");
+    } else {
+      elStormCountdownBanner.classList.add("hidden");
+      elStormCountdownBanner.classList.remove("is-arrived");
+    }
+  }
+
+  if (elStormEdgeWarning && elStormEdgeLabel) {
+    if (canShowHud && thunderstorm.active) {
+      const viewW = canvas.clientWidth || 1280;
+      const viewH = canvas.clientHeight || 720;
+      const viewScale = Math.min(viewW / 1280, viewH / 720);
+      const effZoom = Math.max(0.1, cam.zoom * viewScale);
+      const leftVisX = cam.x - (viewW * 0.5) / effZoom;
+      const distOffscreen = leftVisX - thunderstorm.frontX;
+      if (distOffscreen > 0 && distOffscreen <= THUNDERSTORM_EDGE_WARN_DIST) {
+        const isUrgent = distOffscreen < 240;
+        elStormEdgeWarning.classList.toggle("is-urgent", isUrgent);
+        elStormEdgeLabel.textContent = isUrgent ? "STORM CLOSE!" : "STORM";
+        elStormEdgeWarning.classList.remove("hidden");
+      } else {
+        elStormEdgeWarning.classList.add("hidden");
+        elStormEdgeWarning.classList.remove("is-urgent");
+      }
+    } else {
+      elStormEdgeWarning.classList.add("hidden");
+      elStormEdgeWarning.classList.remove("is-urgent");
+    }
+  }
+}
+
+function updateThunderstorm(dt) {
+  if (!thunderstorm.enabled || gameState === "menu" || gameState === "replay") return;
+
+  thunderstorm.lightningFlash = Math.max(0, thunderstorm.lightningFlash - dt * 4.2);
+  if (thunderstorm.arrivedBannerTimer > 0) {
+    thunderstorm.arrivedBannerTimer = Math.max(0, thunderstorm.arrivedBannerTimer - dt);
+  }
+
+  if ((gameState !== "ready" && gameState !== "riding") || bike.state.crashed) {
+    return;
+  }
+
+  if (!thunderstorm.active) {
+    thunderstorm.countdown = Math.max(0, thunderstorm.countdown - dt);
+    if (thunderstorm.countdown <= 0) {
+      thunderstorm.active = true;
+      const viewW = canvas.clientWidth || 1280;
+      const viewH = canvas.clientHeight || 720;
+      const viewScale = Math.min(viewW / 1280, viewH / 720);
+      const effZoom = Math.max(0.1, cam.zoom * viewScale);
+      const leftVisX = cam.x - (viewW * 0.5) / effZoom;
+      const spawnLeadMargin = 290 / effZoom; // Clear +260px wash & leading cloud/rain wisps
+      thunderstorm.frontX = Math.min(
+        level.spawn.x - THUNDERSTORM_SPAWN_OFFSET,
+        leftVisX - spawnLeadMargin
+      );
+      thunderstorm.arrivedBannerTimer = 0.85;
+      thunderstorm.lightningFlash = 0;
+      thunderstorm.nextLightningTimer = 1.4 + Math.random() * 1.8;
+      thunderstorm.lightningSeed += 1;
+    }
+  } else {
+    const activeStormSpeed =
+      level && typeof level.stormSpeed === "number" && level.stormSpeed > 0
+        ? level.stormSpeed
+        : THUNDERSTORM_SPEED;
+    thunderstorm.frontX += activeStormSpeed * dt;
+    thunderstorm.nextLightningTimer -= dt;
+    if (thunderstorm.nextLightningTimer <= 0) {
+      thunderstorm.lightningFlash = 0.72 + Math.random() * 0.28;
+      thunderstorm.lightningSeed += 1;
+      thunderstorm.nextLightningTimer = 2.0 + Math.random() * 3.0;
+    }
+
+    if (thunderstorm.frontX >= bike.state.frame.position.x + THUNDERSTORM_CATCH_MARGIN) {
+      thunderstorm.caught = true;
+      bike.triggerRagdoll("Caught in the Thunderstorm!");
+    }
+  }
+}
+
+function applyWideVoidCameraFraming(fx, targetX, targetY, targetZoom, crashed) {
+  if (!level || !level.voidZones || level.voidZones.length === 0 || crashed) {
+    return { targetX, targetY, targetZoom };
+  }
+  for (let i = 0; i < level.voidZones.length; i++) {
+    const vz = level.voidZones[i];
+    if (vz.endX - vz.startX < 1000) continue;
+    if (fx >= vz.startX - 380 && fx <= vz.endX + 480) {
+      let blend = 1;
+      if (fx < vz.startX + 120) {
+        blend = clamp((fx - (vz.startX - 380)) / 500, 0, 1);
+      } else if (fx > vz.endX - 80) {
+        blend = clamp(1 - (fx - (vz.endX - 80)) / 560, 0, 1);
+      }
+      return {
+        targetX: targetX + 180 * blend,
+        targetY: targetY + 110 * blend,
+        targetZoom: Math.min(targetZoom, 1.0 - (1.0 - 0.42) * blend),
+      };
+    }
+  }
+  return { targetX, targetY, targetZoom };
 }
 
 function updateCamera(dt) {
@@ -2526,13 +2872,40 @@ function updateCamera(dt) {
   const lookAheadX = st.crashed ? 45 : clamp(185 + cam.smoothVx * 0.36, 130, 440);
   const lookAheadY = st.crashed ? -15 : clamp(cam.smoothVy * 0.22 + 24 + slopeDrop, -45, 290);
 
-  const targetX = focusBody.position.x + lookAheadX;
-  const targetY = focusBody.position.y + lookAheadY;
+  let targetX = focusBody.position.x + lookAheadX;
+  let targetY = focusBody.position.y + lookAheadY;
 
   // Dynamic zoom-out with speed & altitude
   const speedZoomOut = clamp((speed - 230) / 1350, 0, 0.3);
   const altZoomOut = clamp(altitude / 500, 0, 0.24);
-  const targetZoom = clamp(1.0 - speedZoomOut - altZoomOut, 0.56, 1.0);
+  let targetZoom = clamp(1.0 - speedZoomOut - altZoomOut, 0.56, 1.0);
+
+  // Frame the entire wooden Loop-de-Loop cleanly when approaching or riding inside it
+  if (level && level.loops && level.loops.length > 0 && !st.crashed) {
+    for (let i = 0; i < level.loops.length; i++) {
+      const lp = level.loops[i];
+      const dx = Math.abs(focusBody.position.x - lp.cx);
+      if (dx < lp.r + 360) {
+        const blend = 1 - clamp(dx / (lp.r + 360), 0, 1);
+        targetZoom = Math.min(targetZoom, 0.7);
+        targetX += (lp.cx - targetX) * (0.45 * blend);
+        targetY += (lp.cy + 20 - targetY) * (0.55 * blend);
+        break;
+      }
+    }
+  }
+
+  // Zoom out cleanly over massive canyon voids (e.g. Canyon Booter) so the gorge & far landing stay readable
+  const wideFramed = applyWideVoidCameraFraming(
+    focusBody.position.x,
+    targetX,
+    targetY,
+    targetZoom,
+    st.crashed
+  );
+  targetX = wideFramed.targetX;
+  targetY = wideFramed.targetY;
+  targetZoom = wideFramed.targetZoom;
 
   const posLerp = 1 - Math.exp(-dt * 8.0);
   const zoomLerp = 1 - Math.exp(-dt * 3.2);
@@ -2543,7 +2916,8 @@ function updateCamera(dt) {
 }
 
 function updateParticlesAndPopups(dt) {
-  // Emit dirt/ink skid particles when braking on dirt (rear skid or nose-manual front brake skid)
+  // Emit dirt/ink skid particles when braking on dirt (or red sandstone dust in desert biome)
+  const themeDirtColor = (level && level.theme && level.theme.dirtColor) || "#6F4E37";
   if (bike.state.isSkidding && Math.random() < 0.65) {
     const skidWheel =
       bike.state.frontContacts > 0 && bike.state.rearContacts === 0
@@ -2555,8 +2929,33 @@ function updateParticlesAndPopups(dt) {
       -Body.getVelocity(bike.state.frame).x * 22,
       -35,
       2,
-      Math.random() > 0.4 ? "#6F4E37" : "#1E1E1E"
+      Math.random() > 0.35 ? themeDirtColor : "#1E1E1E"
     );
+  }
+
+  // Southern Utah red-rock dust roost kicked up behind grounded tires at speed
+  if (
+    level &&
+    level.theme &&
+    level.theme.biome === "desert" &&
+    !bike.state.crashed &&
+    (bike.state.rearContacts > 0 || bike.state.frontContacts > 0) &&
+    bike.getSpeed() > 240 &&
+    Math.random() < 0.45
+  ) {
+    const wheel = bike.state.rearContacts > 0 ? bike.state.rearWheel : bike.state.frontWheel;
+    const fv = Body.getVelocity(bike.state.frame);
+    particles.push({
+      kind: "dust",
+      x: wheel.position.x - 10 + (Math.random() - 0.5) * 8,
+      y: wheel.position.y + 18 + (Math.random() - 0.5) * 5,
+      vx: -fv.x * 18 - 15 - Math.random() * 35,
+      vy: -12 - Math.random() * 28,
+      size: 3.5 + Math.random() * 4.5,
+      color: level.theme.dustColor || "rgba(186, 84, 48, 0.56)",
+      life: 0.32 + Math.random() * 0.25,
+      maxLife: 0.57,
+    });
   }
 
   // Emit brown & orange autumn leaves when carving or sliding across leaf-blanketed chutes
@@ -2658,12 +3057,82 @@ function physicsSubstep() {
   }
 
   const wasCrashed = bike.state.crashed;
-  const slopeAngle = level.getSlopeAngle(bike.state.frame.position.x);
+  const fxLoop = bike.state.frame.position.x;
+  const fyLoop = bike.state.frame.position.y;
+  let slopeAngle = level.getSlopeAngle(fxLoop);
+  let activeLoopCtx = null;
+
+  // Evaluate dynamic Rampage Loop-de-Loop entry/exit gates & speed-fail detection
+  if (level.loops && level.loops.length > 0 && !wasCrashed) {
+    for (let li = 0; li < level.loops.length; li++) {
+      const lp = level.loops[li];
+      const distFromCenter = Math.hypot(fxLoop - lp.cx, fyLoop - lp.cy);
+
+      if (
+        lp.phase === "approach" &&
+        fxLoop > lp.cx + lp.r * 0.25 &&
+        fyLoop < lp.cy + lp.r * 0.60 &&
+        distFromCenter < lp.r + 45
+      ) {
+        lp.setPhase("inside");
+      } else if (lp.phase === "inside" && !lp.reachedTop && fyLoop > lp.cy + lp.r * 0.72 && fxLoop < lp.cx + 10) {
+        lp.setPhase("approach");
+      }
+
+      if (lp.phase === "inside" && fyLoop < lp.cy - lp.r * 0.25) {
+        lp.reachedTop = true;
+      }
+
+      if (lp.phase === "inside" && lp.reachedTop && fxLoop < lp.cx - 35 && fyLoop < lp.cy + lp.r * 0.40) {
+        lp.setPhase("exiting");
+      }
+
+      if (lp.phase === "exiting" && fxLoop > lp.cx + 14 && fyLoop > lp.cy + lp.r * 0.45) {
+        lp.setPhase("done");
+        bike.state.loopFallCrash = false;
+        if (!lp.completed) {
+          lp.completed = true;
+          trickState.pendingTricks.push({ name: "LOOP-DE-LOOP", points: 1500 });
+          trickState.comboChainTimer = Math.max(trickState.comboChainTimer, 0.45);
+          addPopup(fxLoop, fyLoop - 76, "LOOP-DE-LOOP! +1500");
+          audio.playTrickChime(true);
+        }
+      }
+
+      // Flag fall-from-ceiling crash if rider loses speed or detaches into hollow loop interior
+      if (
+        (lp.phase === "inside" || lp.phase === "exiting") &&
+        lp.reachedTop &&
+        bike.state.groundCoyoteTimer <= 0 &&
+        distFromCenter < lp.r - 85 &&
+        fyLoop < lp.cy + lp.r * 0.35 &&
+        Body.getVelocity(bike.state.frame).y > 3.5
+      ) {
+        bike.state.loopFallCrash = true;
+      }
+
+      const ridingLoop =
+        (lp.phase === "inside" ||
+          (lp.phase === "exiting" && fxLoop <= lp.cx + 14) ||
+          (lp.phase === "approach" &&
+            fxLoop >= lp.cx - 4 &&
+            fxLoop < lp.cx + lp.r + 30 &&
+            fyLoop < lp.deckY + 30)) &&
+        distFromCenter < lp.r + 45;
+
+      if (ridingLoop) {
+        activeLoopCtx = lp;
+        slopeAngle = wrapAngle(Math.atan2(fyLoop - lp.cy, fxLoop - lp.cx) - Math.PI * 0.5);
+        break;
+      }
+    }
+  }
+
   const onJumpLip = level.isNearJumpLip
-    ? level.isNearJumpLip(bike.state.frame.position.x)
+    ? level.isNearJumpLip(fxLoop)
     : false;
   const onLeaves = level.isOnLeaves
-    ? level.isOnLeaves(bike.state.frame.position.x)
+    ? level.isOnLeaves(fxLoop)
     : false;
 
   bike.step(
@@ -2671,7 +3140,8 @@ function physicsSubstep() {
     gameState === "finished" ? { brake: true } : input,
     slopeAngle,
     onJumpLip,
-    onLeaves
+    onLeaves,
+    activeLoopCtx
   );
   if (bike.state.lipBoostPulse) {
     addPopup(bike.state.frame.position.x, bike.state.frame.position.y - 68, "BOOSTED!");
@@ -2729,9 +3199,61 @@ function physicsSubstep() {
     }
   }
 
+  // Speed-gated Canyon Booter mega-launch assist (fires once when hitting lip at speed without braking)
+  if (
+    gameState === "riding" &&
+    !bike.state.crashed &&
+    level.booterZones &&
+    level.booterZones.length > 0
+  ) {
+    const fx = bike.state.frame.position.x;
+    const fy = bike.state.frame.position.y;
+    const fv = Body.getVelocity(bike.state.frame);
+    for (let i = 0; i < level.booterZones.length; i++) {
+      const bz = level.booterZones[i];
+      if (
+        !firedBooters.has(bz.id) &&
+        fx >= bz.triggerStartX &&
+        fx <= bz.triggerEndX &&
+        !input.brake &&
+        fv.x >= bz.minSpeedX
+      ) {
+        firedBooters.add(bz.id);
+        bike.applyLaunchBoost(bz.targetVx, bz.targetVy);
+        addPopup(fx, fy - 84, bz.popupLabel || "CANYON BOOTER!");
+        spawnLandingDust(bike.state.rearWheel.position.x, bike.state.rearWheel.position.y + 22, 1.0);
+        audio.playTireCrunchBurst(0.85, "dirt");
+        replayRecorder.recordBoost(bike.state.rearWheel.position.x, bike.state.rearWheel.position.y + 22);
+        break;
+      }
+    }
+  }
+
+  // Lethal Canyon Void crash check (e.g., Brown Border Collie Rampage bottomless canyon gaps)
+  if (
+    (gameState === "ready" || gameState === "riding") &&
+    !bike.state.crashed &&
+    level.voidZones &&
+    level.voidZones.length > 0
+  ) {
+    const fx = bike.state.frame.position.x;
+    const fy = bike.state.frame.position.y;
+    for (let i = 0; i < level.voidZones.length; i++) {
+      const vz = level.voidZones[i];
+      if (fx >= vz.startX - 40 && fx <= vz.endX + 40 && fy > vz.deathY) {
+        bike.triggerRagdoll("Fell into the Canyon!");
+        break;
+      }
+    }
+  }
+
+  // Advance Thunderstorm anti-camping countdown & storm front
+  updateThunderstorm(FIXED_DT);
+
   // Detect fresh ragdoll crash transition
   if (!wasCrashed && bike.state.crashed) {
     gameState = "crashed";
+    trackStatEvent("crash");
     updateMobileControlsVisibility();
     crashDelayTimer = 0.65;
     forfeitPendingTricks(bike.state.frame.position.x, bike.state.frame.position.y);
@@ -2742,7 +3264,7 @@ function physicsSubstep() {
       0,
       -80,
       12,
-      "#6F4E37"
+      (level && level.theme && level.theme.dirtColor) || "#6F4E37"
     );
     replayRecorder.recordCrash(bike.state.riderHead.position.x, bike.state.riderHead.position.y);
     replayRecorder.markEnded("crashed");
@@ -3037,7 +3559,16 @@ function clearKbPressed() {
 }
 
 window.addEventListener("keydown", (e) => {
-  if (isUsernameModalOpen() || document.activeElement?.tagName === "INPUT") {
+  if (
+    isUsernameModalOpen() ||
+    (document.activeElement?.tagName === "INPUT" && document.activeElement.type !== "range")
+  ) {
+    return;
+  }
+
+  if (e.code === "Escape" && !e.repeat && isAnyVolumePopoverOpen()) {
+    e.preventDefault();
+    closeVolumePopovers();
     return;
   }
 
@@ -3161,6 +3692,7 @@ window.addEventListener("blur", () => {
 });
 
 document.addEventListener("visibilitychange", () => {
+  audio.setTabHidden(document.hidden);
   if (document.hidden) {
     clearAllInputs();
   }
@@ -3229,14 +3761,24 @@ if (canvas) {
   });
 }
 
-// One-time gesture fallback to guarantee Web Audio unlock (desktop direct replay links & iOS Safari)
-document.addEventListener(
-  "pointerdown",
-  () => {
+// Unlock Web Audio & Main Menu theme music reliably on first user gesture (desktop & iOS Safari)
+function unlockAudioOnGesture() {
+  if (
+    !audio.isInitialized() ||
+    (gameState === "menu" && !audio.isMuted() && !audio.isMenuMusicPlaying())
+  ) {
     audio.init();
-  },
-  { once: true, passive: true }
-);
+  }
+  if (
+    audio.isInitialized() &&
+    (gameState !== "menu" || audio.isMuted() || audio.isMenuMusicPlaying())
+  ) {
+    document.removeEventListener("pointerdown", unlockAudioOnGesture);
+    document.removeEventListener("keydown", unlockAudioOnGesture);
+  }
+}
+document.addEventListener("pointerdown", unlockAudioOnGesture, { passive: true });
+document.addEventListener("keydown", unlockAudioOnGesture, { passive: true });
 
 // Prevent accidental double-tap zoom & Safari pinch-zoom gestures during gameplay
 document.addEventListener(
@@ -3702,10 +4244,54 @@ btnMenu.addEventListener("click", () => {
   btnMenu.blur();
 });
 
-btnAudio.addEventListener("click", () => {
-  audio.toggleMute();
-  updateAudioIcon();
+btnAudio.addEventListener("click", (e) => {
+  e.stopPropagation();
+  toggleVolumePopover(hudVolumePopover, btnAudio);
   btnAudio.blur();
+});
+
+if (btnAudioMenu) {
+  btnAudioMenu.addEventListener("click", (e) => {
+    e.stopPropagation();
+    toggleVolumePopover(menuVolumePopover, btnAudioMenu);
+    btnAudioMenu.blur();
+  });
+}
+
+for (const slider of [sliderVolumeMenu, sliderVolumeHud]) {
+  if (!slider) continue;
+  slider.addEventListener("input", () => {
+    audio.init();
+    const v = Number(slider.value) / 100;
+    audio.setVolume(v);
+    saveVolume(v);
+    updateAudioIcon();
+  });
+  slider.addEventListener("change", () => {
+    slider.blur();
+  });
+}
+
+for (const muteBtn of [btnMenuMuteToggle, btnHudMuteToggle]) {
+  if (!muteBtn) continue;
+  muteBtn.addEventListener("click", () => {
+    audio.toggleMute();
+    saveVolume(audio.getVolume());
+    updateAudioIcon();
+    muteBtn.blur();
+  });
+}
+
+document.addEventListener("pointerdown", (e) => {
+  if (!isAnyVolumePopoverOpen()) return;
+  const target = e.target;
+  if (
+    (menuAudioWrap && menuAudioWrap.contains(target)) ||
+    (hudAudioWrap && hudAudioWrap.contains(target))
+  ) {
+    return;
+  }
+  closeVolumePopovers();
 });
 
 btnRestart.addEventListener("click", () => {
@@ -3911,13 +4497,20 @@ function loop(now) {
     const slopeDrop = Math.max(0, Math.sin(aheadSlope) - 0.25) * 215;
     const lookAheadX = bike.state.crashed ? 45 : clamp(185 + cam.smoothVx * 0.36, 130, 440);
     const lookAheadY = bike.state.crashed ? -15 : clamp(cam.smoothVy * 0.22 + 24 + slopeDrop, -45, 290);
-    const posLerp = 1 - Math.exp(-frameDt * 8.0);
-    const zoomLerp = 1 - Math.exp(-frameDt * 3.2);
-    cam.x += (focusBody.position.x + lookAheadX - cam.x) * posLerp;
-    cam.y += (focusBody.position.y + lookAheadY - cam.y) * posLerp;
     const speedZoomOut = clamp((speed - 230) / 1350, 0, 0.3);
     const altZoomOut = clamp(altitude / 500, 0, 0.24);
-    cam.zoom += (clamp(1.0 - speedZoomOut - altZoomOut, 0.56, 1.0) - cam.zoom) * zoomLerp;
+    const wideFramed = applyWideVoidCameraFraming(
+      focusBody.position.x,
+      focusBody.position.x + lookAheadX,
+      focusBody.position.y + lookAheadY,
+      clamp(1.0 - speedZoomOut - altZoomOut, 0.56, 1.0),
+      bike.state.crashed
+    );
+    const posLerp = 1 - Math.exp(-frameDt * 8.0);
+    const zoomLerp = 1 - Math.exp(-frameDt * 3.2);
+    cam.x += (wideFramed.targetX - cam.x) * posLerp;
+    cam.y += (wideFramed.targetY - cam.y) * posLerp;
+    cam.zoom += (wideFramed.targetZoom - cam.zoom) * zoomLerp;
 
     updateParticlesAndPopups(frameDt);
     updateReplayHud();
@@ -3974,6 +4567,7 @@ function loop(now) {
     introQuote,
     compactHud,
     trickConfirmActive: trickConfirmTimer > 0,
+    thunderstorm: thunderstorm.enabled && thunderstorm.active ? thunderstorm : null,
   });
 
   requestAnimationFrame(loop);
@@ -4009,6 +4603,9 @@ window.__mtbGame = {
     audioMuted: audio.isMuted(),
     section: level.getSectionAt(bike.state.frame.position.x).name,
     zoom: Number(cam.zoom.toFixed(3)),
+    stormActive: thunderstorm.active,
+    stormCountdown: Number(thunderstorm.countdown.toFixed(2)),
+    stormX: Math.round(thunderstorm.frontX),
   }),
   resetRun,
   openMainMenu,
