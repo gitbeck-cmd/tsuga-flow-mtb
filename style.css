@@ -1169,11 +1169,138 @@ kbd {
   color: #8A5220;
 }
 
+.lb-trail-tabs {
+  display: flex;
+  align-items: stretch;
+  gap: 7px;
+  margin-bottom: 9px;
+}
+
+.lb-trail-tab-btn {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: 4px;
+  padding: 6px 9px 5px;
+  text-align: left;
+  border: 2px solid var(--ink);
+  border-radius: 8px 10px 7px 9px;
+  background: rgba(247, 245, 238, 0.88);
+  box-shadow: 2px 2px 0 rgba(30, 30, 30, 0.72);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: transform 0.1s ease, background 0.12s ease, color 0.12s ease;
+}
+
+.lb-tab-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  width: 100%;
+}
+
+.lb-trail-tab-btn .lb-tab-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lb-tab-crown {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--ink-soft);
+  line-height: 1.15;
+  padding-top: 3px;
+  border-top: 1px dashed rgba(30, 30, 30, 0.18);
+}
+
+.lb-tab-crown-svg {
+  flex-shrink: 0;
+  display: block;
+}
+
+.lb-tab-crown-label {
+  font-weight: 900;
+  color: #8A5208;
+  letter-spacing: 0.03em;
+  flex-shrink: 0;
+}
+
+.lb-tab-crown-holder {
+  font-weight: 800;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lb-tab-crown.is-empty {
+  font-style: italic;
+  opacity: 0.72;
+}
+
+.lb-trail-tab-btn .lb-tab-count {
+  font-size: 10px;
+  font-weight: 900;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(30, 30, 30, 0.1);
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.lb-trail-tab-btn:hover {
+  background: #EFECE1;
+  transform: translate(-1px, -1px);
+}
+
+.lb-trail-tab-btn.active {
+  background: var(--forest);
+  color: var(--paper);
+  box-shadow: 2.5px 2.5px 0 rgba(30, 30, 30, 0.9);
+}
+
+.lb-trail-tab-btn.active .lb-tab-count {
+  background: rgba(247, 245, 238, 0.22);
+  color: var(--paper);
+}
+
+.lb-trail-tab-btn.active .trail-diff-badge {
+  background: rgba(247, 245, 238, 0.94);
+  padding: 1px 4px;
+  border-radius: 4px;
+}
+
+.lb-trail-tab-btn.active .lb-tab-crown {
+  border-top-color: rgba(247, 245, 238, 0.25);
+  color: rgba(247, 245, 238, 0.85);
+}
+
+.lb-trail-tab-btn.active .lb-tab-crown-label {
+  color: #FFE066;
+}
+
+.lb-trail-tab-btn.active .lb-tab-crown-holder {
+  color: var(--paper);
+}
+
 .leaderboard-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 9px;
-  margin-bottom: 6px;
+  display: block;
+  margin-bottom: 4px;
 }
 
 .lb-trail-card {
@@ -1181,22 +1308,32 @@ kbd {
   border-radius: 9px 12px 8px 11px;
   background: rgba(247, 245, 238, 0.84);
   box-shadow: 3px 3px 0 rgba(30, 30, 30, 0.8);
-  padding: 9px 10px;
+  padding: 11px 16px;
   display: flex;
   flex-direction: column;
-  min-height: 180px;
-  max-height: 222px;
-  overflow-y: auto;
+  min-height: 388px;
+  overflow: hidden;
 }
 
 .lb-trail-head {
-  padding-bottom: 7px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 8px;
   margin-bottom: 8px;
   border-bottom: 1.5px dashed rgba(30, 30, 30, 0.28);
 }
 
+.lb-trail-head-left {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
 .lb-trail-head h3 {
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 900;
   color: var(--ink);
   letter-spacing: 0.02em;
@@ -1204,25 +1341,34 @@ kbd {
 
 .lb-trail-head span {
   display: block;
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 700;
   color: var(--ink-soft);
+}
+
+.lb-trail-count-note {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--ink-soft);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .lb-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 11.5px;
+  font-size: 13px;
+  table-layout: auto;
 }
 
 .lb-table th {
   text-align: left;
-  font-size: 9.5px;
+  font-size: 10.5px;
   font-weight: 900;
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--ink-soft);
-  padding: 2px 4px 5px;
+  padding: 3px 8px 6px;
   border-bottom: 1.5px solid rgba(30, 30, 30, 0.22);
 }
 
@@ -1275,9 +1421,14 @@ kbd {
 }
 
 .lb-row td {
-  padding: 6px 4px;
+  padding: 5.5px 8px;
   border-bottom: 1px dashed rgba(30, 30, 30, 0.14);
   vertical-align: middle;
+  white-space: nowrap;
+}
+
+.lb-row:last-child td {
+  border-bottom: none;
 }
 
 .lb-row.is-current-player {
@@ -1287,7 +1438,7 @@ kbd {
 .lb-rank {
   font-weight: 900;
   color: var(--ink-soft);
-  width: 46px;
+  width: 62px;
   white-space: nowrap;
 }
 
@@ -1312,16 +1463,20 @@ kbd {
   height: 28px;
 }
 
+.lb-player-cell {
+  font-weight: 900;
+  color: var(--ink);
+}
+
 .lb-player-name {
-  display: block;
+  display: inline-block;
   font-weight: 900;
   color: var(--ink);
   line-height: 1.15;
 }
 
-.lb-rider-sub {
-  display: block;
-  font-size: 10px;
+.lb-rider-cell {
+  font-size: 12px;
   font-weight: 700;
   color: var(--ink-soft);
 }
@@ -3010,22 +3165,22 @@ kbd {
 
 /* Compact Watch button inside Leaderboard rows */
 .lb-watch-cell {
-  width: 48px;
+  width: 82px;
   text-align: right;
-  padding-left: 2px !important;
+  padding-left: 8px !important;
 }
 
 .lb-watch-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 2px 7px;
+  padding: 3px 10px;
   border: 1.5px solid var(--ink);
   border-radius: 5px;
   background: rgba(58, 90, 64, 0.14);
   color: var(--forest);
   font-family: inherit;
-  font-size: 10px;
+  font-size: 10.5px;
   font-weight: 900;
   text-transform: uppercase;
   letter-spacing: 0.03em;

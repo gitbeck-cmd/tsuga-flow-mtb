@@ -124,6 +124,7 @@ const elLbStatusPill = document.getElementById("lb-status-pill");
 const elLbTotalRuns = document.getElementById("lb-total-runs");
 const elLbTotalCrashes = document.getElementById("lb-total-crashes");
 const btnLbRefresh = document.getElementById("btn-lb-refresh");
+const elLbTrailTabs = document.getElementById("lb-trail-tabs");
 const elLeaderboardSections = document.getElementById("leaderboard-sections");
 const elReplaysStatusPill = document.getElementById("replays-status-pill");
 const elReplaysFilterBar = document.getElementById("replays-filter-bar");
@@ -1227,6 +1228,7 @@ function escapeHtml(str) {
 
 let leaderboardMode = "local"; // "local" | "syncing" | "global"
 let leaderboardSort = { by: "score", dir: "desc" };
+let activeLeaderboardTrackId = TRACKS[0].id;
 let globalStats = loadLocalStats();
 
 function renderGlobalStats() {
@@ -1318,6 +1320,40 @@ function renderLeaderboard() {
   if (!elLeaderboardSections) return;
   const curNameLower = (progress.username || "").trim().toLowerCase();
   const { by, dir } = leaderboardSort;
+
+  let track = TRACKS.find((t) => t.id === activeLeaderboardTrackId);
+  if (!track) {
+    track = TRACKS.find((t) => t.id === activeTrack?.id) || TRACKS[0];
+    activeLeaderboardTrackId = track.id;
+  }
+
+  if (elLbTrailTabs) {
+    elLbTrailTabs.innerHTML = TRACKS.map((t) => {
+      const entries = Array.isArray(progress.leaderboards?.[t.id])
+        ? progress.leaderboards[t.id]
+        : [];
+      const sorted = sortLeaderboardEntries(entries, leaderboardSort);
+      const leader = sorted[0] || null;
+      let crownRowHtml = `<span class="lb-tab-crown is-empty">Crown unclaimed</span>`;
+      if (leader) {
+        const leaderRider = getCharacterById(leader.characterId);
+        const crownLabel = leaderRider && leaderRider.crownLabel === "QOM" ? "QOM" : "KOM";
+        crownRowHtml = `<span class="lb-tab-crown"><svg class="lb-tab-crown-svg" viewBox="0 0 22 15" width="13" height="9" aria-hidden="true"><path d="M2 13.5 L1 4.5 L6.5 7.5 L11 2 L15.5 7.5 L21 4.5 L20 13.5 Z" fill="#F4C430" stroke="#7A4B08" stroke-width="1.5" stroke-linejoin="round"/></svg><span class="lb-tab-crown-label">${crownLabel}:</span> <span class="lb-tab-crown-holder">${escapeHtml(leader.username)}</span></span>`;
+      }
+      const isSelected = t.id === track.id;
+      return `
+        <button type="button" class="lb-trail-tab-btn${isSelected ? " active" : ""}" role="tab" aria-selected="${isSelected ? "true" : "false"}" data-track-id="${escapeHtml(t.id)}">
+          <span class="lb-tab-top">
+            ${getTrailDifficultyBadgeHtml(t)}
+            <span class="lb-tab-name">${escapeHtml(t.name)}</span>
+            <span class="lb-tab-count">${entries.length}</span>
+          </span>
+          ${crownRowHtml}
+        </button>
+      `;
+    }).join("");
+  }
+
   elLeaderboardSections.innerHTML = "";
 
   const sortHeaderCell = (col, label) => {
@@ -1328,78 +1364,90 @@ function renderLeaderboard() {
     return `<th class="num" aria-sort="${ariaSort}"><button type="button" class="lb-sort-btn${activeCls}" data-sort="${col}">${label} <span class="lb-sort-arrow" aria-hidden="true">${arrow}</span></button></th>`;
   };
 
-  for (const track of TRACKS) {
-    const rawEntries = Array.isArray(progress.leaderboards?.[track.id])
-      ? progress.leaderboards[track.id]
-      : [];
-    const sortedEntries = sortLeaderboardEntries(rawEntries, leaderboardSort);
-    const card = document.createElement("section");
-    card.className = "lb-trail-card";
+  const rawEntries = Array.isArray(progress.leaderboards?.[track.id])
+    ? progress.leaderboards[track.id]
+    : [];
+  const sortedEntries = sortLeaderboardEntries(rawEntries, leaderboardSort);
+  const card = document.createElement("section");
+  card.className = "lb-trail-card";
 
-    let bodyHtml = "";
-    if (sortedEntries.length === 0) {
-      bodyHtml = `<div class="lb-empty">No completed runs recorded yet.<br/>Drop in to set the first score!</div>`;
-    } else {
-      const timeCls = by === "time" ? " lb-sorted-col" : "";
-      const steezeCls = by === "styleScore" ? " lb-sorted-col" : "";
-      const scoreCls = by === "score" ? " lb-sorted-col" : "";
-      const rowsHtml = sortedEntries
-        .slice(0, 8)
-        .map((e, idx) => {
-          const isMe = curNameLower && e.username.trim().toLowerCase() === curNameLower;
-          const rankClass = idx === 0 ? " rank-1" : "";
-          const meClass = isMe ? " is-current-player" : "";
-          const watchBtn = e.replayId
-            ? `<button type="button" class="lb-watch-btn" data-replay-id="${escapeHtml(e.replayId)}" title="Watch replay">Watch</button>`
-            : "";
-          let rankHtml = `#${idx + 1}`;
-          if (idx === 0) {
-            const riderMeta = getCharacterById(e.characterId);
-            const crown = riderMeta && riderMeta.crownLabel === "QOM" ? "QOM" : "KOM";
-            const crownTitle = crown === "QOM" ? "Queen of the Mountain" : "King of the Mountain";
-            rankHtml = `<span class="lb-crown-badge is-${crown.toLowerCase()}" title="${crownTitle}" aria-label="${crownTitle}"><svg class="lb-crown-svg" viewBox="0 0 54 34" width="44" height="28" aria-hidden="true"><path d="M5 30 L3 10 L15 16.5 L27 5 L39 16.5 L51 10 L49 30 Z" fill="#F4C430" stroke="#7A4B08" stroke-width="2" stroke-linejoin="round"/><circle cx="3.2" cy="9" r="2.2" fill="#FFE066" stroke="#7A4B08" stroke-width="1.4"/><circle cx="27" cy="4.2" r="2.4" fill="#FFE066" stroke="#7A4B08" stroke-width="1.4"/><circle cx="50.8" cy="9" r="2.2" fill="#FFE066" stroke="#7A4B08" stroke-width="1.4"/><text x="27" y="26.8" text-anchor="middle" fill="#4A2B04" font-size="8.6" font-weight="900" font-family="inherit" letter-spacing="0.2">${crown}</text></svg></span>`;
-          }
-          return `
-            <tr class="lb-row${rankClass}${meClass}">
-              <td class="lb-rank">${rankHtml}</td>
-              <td>
-                <span class="lb-player-name">${escapeHtml(e.username)}</span>
-                <span class="lb-rider-sub">${escapeHtml(e.characterName)}</span>
-              </td>
-              <td class="num${timeCls}">${formatTime(e.time)}</td>
-              <td class="num${steezeCls}">${e.styleScore.toLocaleString()}</td>
-              <td class="num lb-score-val${scoreCls}">${e.score.toLocaleString()}</td>
-              <td class="lb-watch-cell">${watchBtn}</td>
-            </tr>
-          `;
-        })
-        .join("");
-      bodyHtml = `
-        <table class="lb-table" aria-label="${escapeHtml(track.name)} Leaderboard">
-          <thead>
-            <tr>
-              <th>#</th>
-              <th>Player</th>
-              ${sortHeaderCell("time", "Time")}
-              ${sortHeaderCell("styleScore", "Steeze")}
-              ${sortHeaderCell("score", "Score")}
-              <th aria-label="Replay"></th>
-            </tr>
-          </thead>
-          <tbody>${rowsHtml}</tbody>
-        </table>
-      `;
-    }
-
-    card.innerHTML = `
-      <div class="lb-trail-head">
-        <h3>${escapeHtml(track.name)}</h3>
-        <span>${escapeHtml(track.subtitle)}</span>
-      </div>
-      ${bodyHtml}
+  let bodyHtml = "";
+  if (sortedEntries.length === 0) {
+    bodyHtml = `<div class="lb-empty">No completed runs recorded yet.<br/>Drop in to set the first score!</div>`;
+  } else {
+    const timeCls = by === "time" ? " lb-sorted-col" : "";
+    const steezeCls = by === "styleScore" ? " lb-sorted-col" : "";
+    const scoreCls = by === "score" ? " lb-sorted-col" : "";
+    const rowsHtml = sortedEntries
+      .slice(0, 10)
+      .map((e, idx) => {
+        const isMe = curNameLower && e.username.trim().toLowerCase() === curNameLower;
+        const rankClass = idx === 0 ? " rank-1" : "";
+        const meClass = isMe ? " is-current-player" : "";
+        const watchBtn = e.replayId
+          ? `<button type="button" class="lb-watch-btn" data-replay-id="${escapeHtml(e.replayId)}" title="Watch replay">Watch</button>`
+          : "";
+        let rankHtml = `#${idx + 1}`;
+        if (idx === 0) {
+          const riderMeta = getCharacterById(e.characterId);
+          const crown = riderMeta && riderMeta.crownLabel === "QOM" ? "QOM" : "KOM";
+          const crownTitle = crown === "QOM" ? "Queen of the Mountain" : "King of the Mountain";
+          rankHtml = `<span class="lb-crown-badge is-${crown.toLowerCase()}" title="${crownTitle}" aria-label="${crownTitle}"><svg class="lb-crown-svg" viewBox="0 0 54 34" width="44" height="28" aria-hidden="true"><path d="M5 30 L3 10 L15 16.5 L27 5 L39 16.5 L51 10 L49 30 Z" fill="#F4C430" stroke="#7A4B08" stroke-width="2" stroke-linejoin="round"/><circle cx="3.2" cy="9" r="2.2" fill="#FFE066" stroke="#7A4B08" stroke-width="1.4"/><circle cx="27" cy="4.2" r="2.4" fill="#FFE066" stroke="#7A4B08" stroke-width="1.4"/><circle cx="50.8" cy="9" r="2.2" fill="#FFE066" stroke="#7A4B08" stroke-width="1.4"/><text x="27" y="26.8" text-anchor="middle" fill="#4A2B04" font-size="8.6" font-weight="900" font-family="inherit" letter-spacing="0.2">${crown}</text></svg></span>`;
+        }
+        return `
+          <tr class="lb-row${rankClass}${meClass}">
+            <td class="lb-rank">${rankHtml}</td>
+            <td class="lb-player-cell"><span class="lb-player-name">${escapeHtml(e.username)}</span></td>
+            <td class="lb-rider-cell">${escapeHtml(e.characterName)}</td>
+            <td class="num${timeCls}">${formatTime(e.time)}</td>
+            <td class="num${steezeCls}">${e.styleScore.toLocaleString()}</td>
+            <td class="num lb-score-val${scoreCls}">${e.score.toLocaleString()}</td>
+            <td class="lb-watch-cell">${watchBtn}</td>
+          </tr>
+        `;
+      })
+      .join("");
+    bodyHtml = `
+      <table class="lb-table" aria-label="${escapeHtml(track.name)} Leaderboard">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Player</th>
+            <th>Rider</th>
+            ${sortHeaderCell("time", "Time")}
+            ${sortHeaderCell("styleScore", "Steeze")}
+            ${sortHeaderCell("score", "Score")}
+            <th aria-label="Replay"></th>
+          </tr>
+        </thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>
     `;
-    elLeaderboardSections.appendChild(card);
   }
+
+  const countLabel =
+    sortedEntries.length > 10
+      ? `Top 10 of ${sortedEntries.length} runs`
+      : sortedEntries.length === 1
+      ? "1 run recorded"
+      : sortedEntries.length > 1
+      ? `${sortedEntries.length} runs recorded`
+      : "No runs yet";
+
+  card.innerHTML = `
+    <div class="lb-trail-head">
+      <div class="lb-trail-head-left">
+        ${getTrailDifficultyBadgeHtml(track)}
+        <div>
+          <h3>${escapeHtml(track.name)}</h3>
+          <span>${escapeHtml(track.subtitle)}</span>
+        </div>
+      </div>
+      <span class="lb-trail-count-note">${countLabel}</span>
+    </div>
+    ${bodyHtml}
+  `;
+  elLeaderboardSections.appendChild(card);
 }
 
 function buildReplayShareUrl(id) {
@@ -4201,6 +4249,16 @@ tabPanelControls.addEventListener("click", (e) => {
   const keyEl = e.target.closest(".kb-key.kb-active");
   if (keyEl) showKbDetail(keyEl);
 });
+
+if (elLbTrailTabs) {
+  elLbTrailTabs.addEventListener("click", (e) => {
+    const tabBtn = e.target.closest(".lb-trail-tab-btn");
+    if (!tabBtn || !tabBtn.dataset.trackId) return;
+    activeLeaderboardTrackId = tabBtn.dataset.trackId;
+    renderLeaderboard();
+    tabBtn.blur();
+  });
+}
 
 elLeaderboardSections.addEventListener("click", (e) => {
   const watchBtn = e.target.closest(".lb-watch-btn");
